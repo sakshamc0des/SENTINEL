@@ -1,0 +1,37 @@
+# Node
+node_modules/
+backend/node_modules/
+Frontend/node_modules/
+npm-debug.log*
+.env
+backend/.env
+Frontend/.env
+
+# Build output
+build/
+dist/
+Frontend/build/
+Frontend/dist/
+
+# Python / ML
+ml/__pycache__/
+ml/.ipynb_checkpoints/
+*.pyc
+*.pkl
+*.h5
+*.joblib
+ml/venv/
+ml/env/
+
+# Data files (exclude large/raw datasets — adjust as needed)
+ml/data/
+*.csv
+!ml/data/sample.csv
+
+# Logs
+*.log
+
+# OS/editor junk
+.DS_Store
+.vscode/
+.idea/
