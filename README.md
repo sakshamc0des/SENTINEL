@@ -1,0 +1,190 @@
+# AI-Powered Real-Time Financial Fraud Detection System
+
+An AI-powered, real-time financial fraud detection and risk monitoring platform that combines machine-learning-based fraud prediction with rule-based behavioral analysis, generates explainable risk scores, raises real-time alerts, and provides a dashboard for security analysts to investigate suspicious activity.
+
+## Core Idea
+
+Fraud detection here works through two complementary approaches, used together rather than in isolation:
+
+- **Rules** — explicit, human-written logic (e.g. "if a card is used in Delhi and then in New York five minutes later, that's physically impossible — flag it"). Fast and explainable, but can miss subtle patterns.
+- **Machine Learning** — a model trained on historical transaction data that learns subtler statistical patterns a human wouldn't think to write a rule for. More powerful, but harder to explain on its own.
+
+Combining both gives explainability *and* statistical strength, matching how real-world fraud systems are typically built.
+
+## Architecture
+
+```
+Transaction Generator (simulates live traffic)
+        ↓ HTTP POST
+Node.js / Express Backend (port 4000)
+        ↓                              ↓
+   Rule Engine                Python FastAPI ML Service (port 8000)
+   (pure JS logic)                     ↓
+        ↓                    Trained Random Forest model (fraud_model.pkl)
+        ↓                              ↓
+   Rule Score (0–115)  ←——  ML Probability (0–1)
+        ↓
+   Combined Final Risk Score
+   (0.7 × ML probability + 0.3 × normalized rule score)
+        ↓
+   Saved to MongoDB Atlas
+        ↓
+   Broadcast live via Socket.IO
+        ↓
+   React Dashboard (Overview / Live Feed / Alerts)
+```
+
+Two backend services run independently and communicate over HTTP:
+- **Node/Express** — handles web traffic, database access, the rule engine, and real-time broadcasting.
+- **Python/FastAPI** — a small, separate microservice whose only job is to load the trained ML model and return a fraud probability when asked.
+
+This mirrors real-world architecture: the ML workload is isolated in Python (since JavaScript isn't well-suited for ML) and exposed as an internal API the main backend calls, the same way a company might call any third-party service.
+
+## Tech Stack
+
+| Layer | Technology | Why |
+|---|---|---|
+| Frontend | React + Vite + Tailwind CSS | Component-based UI, fast dev server, utility-first styling for a dense data-monitoring look |
+| Real-time updates | Socket.IO | Persistent connection so the dashboard updates instantly without polling |
+| Charts | Recharts | Simple React-native charting library for the Overview volume chart |
+| Backend API | Node.js + Express | Fast to build REST APIs, matches the JS skillset already used on the frontend |
+| Database | MongoDB (via Mongoose), hosted on MongoDB Atlas | Schema-flexible document store, natural fit for transaction objects, free cloud hosting |
+| ML language | Python | The standard language for data science — Pandas, scikit-learn, and the wider ML ecosystem are far more mature here than in JavaScript |
+| Data handling | Pandas | Loads and manipulates the training dataset (284,807 rows) |
+| ML models | scikit-learn (`IsolationForest`, `RandomForestClassifier`) | Classical ML, appropriate for a tabular, moderately sized dataset |
+| ML serving | FastAPI + Uvicorn | Lightweight framework purpose-built for serving models, auto-generates Swagger UI docs |
+| Model persistence | joblib | Saves the trained model to a `.pkl` file so it's trained once and reused |
+
+## Dataset
+
+- **Source:** [Credit Card Fraud Detection dataset (Kaggle)](https://www.kaggle.com/), originally released by researchers at Université Libre de Bruxelles (ULB) — a widely used benchmark for this problem.
+- **Size:** 284,807 real, anonymized European credit card transactions from 2013.
+- **Features:** `Time`, `Amount`, and `V1`–`V28` (28 numerical features from PCA anonymization — their real meaning is intentionally hidden to protect sensitive financial data).
+- **Label:** `Class` — 0 for normal, 1 for fraud.
+
+**Class imbalance:** 284,315 normal vs. only 492 fraud transactions (0.17% fraud). A naive "always predict not-fraud" model would score 99.83% accuracy while catching zero fraud — which is why accuracy alone is never used to judge this model. Precision, recall, F1-score, ROC-AUC, and PR-AUC are used instead, since they remain meaningful under severe class imbalance.
+
+## Model Training & Evaluation
+
+Two models were trained and compared on the same 80/20 train/test split (`random_state=42`):
+
+**Isolation Forest** (unsupervised) — doesn't use labels during training, only learns what "normal" looks like and flags outliers. Represents the case where labeled fraud examples are scarce.
+- Precision: 0.33 | Recall: 0.34 | F1: 0.33
+
+**Random Forest Classifier** (supervised, `class_weight="balanced"`) — trained directly on labeled examples.
+- Precision: 0.96 | Recall: 0.80 | F1: 0.87
+- ROC-AUC: 0.962 | PR-AUC: 0.877
+- Confusion matrix: 3 false positives, 20 false negatives, 78/98 fraud cases correctly caught
+
+**Random Forest was selected as the production model.** It significantly outperformed Isolation Forest on every metric — expected, since labeled fraud examples were available and a supervised model can learn directly from confirmed fraud patterns. Isolation Forest's results are kept as documented comparison evidence rather than discarded, showing more than one approach was tested before selecting one.
+
+## Rule Engine (Explainability Layer)
+
+Four independent rules, each returning `{ flagged: true/false, reason: "..." }`:
+
+1. **Impossible travel** (weight 50) — uses the haversine formula to calculate real-world distance between a user's previous and current transaction location, divides by elapsed time to get implied speed, and flags anything exceeding ~900 km/h (roughly commercial airline speed).
+2. **Unusual amount** (weight 25) — calculates a z-score `(amount − user's average) / user's standard deviation`; flags anything beyond 3 standard deviations.
+3. **New device** (weight 20) — flags a transaction if its device ID has never been seen before for that user.
+4. **Rapid transactions** (weight 20) — flags if a user has more than 3 transactions within a 5-minute window.
+
+All 4 rules run on every transaction; triggered rules' weights are summed into a `ruleScore` (max 115), alongside a list of human-readable `reasons`.
+
+**Combined final risk score:**
+
+```
+normalizedRuleScore = ruleScore / 115
+finalRiskScore = 0.7 × mlProbability + 0.3 × normalizedRuleScore
+```
+
+This weighting favors the more rigorously validated ML model while still giving the explicit rules meaningful influence — an explicit, tunable design decision, not a fixed "correct" formula.
+
+## Real-Time System
+
+- `backend/generator.js` simulates live traffic: realistic fake transactions across 5 real cities, 5 recurring fake users (so genuine transaction history builds up over time), rotating known/unknown devices, and ~15% deliberately suspicious transactions — sent every 1–3 seconds.
+- Every transaction is processed through the full pipeline: rule engine → ML service call → combined score → saved to MongoDB → broadcast live via Socket.IO to every connected dashboard.
+- The dashboard receives these pushes instantly, updating the Live Feed and Alerts panels in real time — no refreshing or polling required.
+
+## Dashboard Modules
+
+- **Overview** — live totals (transactions today, flagged count, blocked count, amount at risk) and a bar chart of transaction volume vs. flagged volume, updating live.
+- **Live Feed** — a real-time table of every transaction as it arrives, color-coded by risk level (green/amber/red).
+- **Alerts** — only transactions above the medium-risk threshold, each showing the exact list of reasons it was flagged (e.g. "7192km travel in 0.1 minutes (implied speed 5,820,618 km/h)", "Amount is 4.9 standard deviations above user's average").
+
+## Project Structure
+
+```
+Froud detection/
+├── Frontend/                      # React dashboard
+│   └── src/components/            # Overview.jsx, LiveFeed.jsx, Alerts.jsx, Sidebar.jsx
+├── backend/
+│   ├── server.js                  # Entry point — Express, HTTP server, Socket.IO, MongoDB
+│   ├── models/Transaction.js      # Mongoose schema
+│   ├── routes/transactions.js     # Core API route: rules → ML call → combine → save → broadcast
+│   ├── rules/rules.js             # 4 rule functions, haversine formula, score combination
+│   ├── services/mlService.js      # HTTP call from Node to the FastAPI ML service
+│   ├── socket.js                  # Socket.IO server instance
+│   └── generator.js               # Simulated live transaction traffic
+└── ml/
+    ├── train_model.py             # Loads dataset, trains/evaluates both models, saves fraud_model.pkl
+    └── api.py                     # FastAPI service exposing a /predict endpoint
+```
+
+## Getting Started
+
+### Backend
+```bash
+cd backend
+npm install
+npm start
+```
+
+### Frontend
+```bash
+cd Frontend
+npm install
+npm run dev
+```
+
+### ML Service
+```bash
+cd ml
+pip install -r requirements.txt
+python api.py
+```
+
+### Environment Variables
+
+Create a `.env` file in `backend/` (git-ignored, not committed) with at minimum:
+```
+PORT=4000
+MONGODB_URI=<your MongoDB Atlas connection string>
+ML_SERVICE_URL=http://localhost:8000
+```
+
+## Honest Limitations
+
+- This is a research/academic prototype, not a production banking system.
+- The ML model was trained on the Kaggle benchmark's anonymized `V1`–`V28` features; live simulated transactions use placeholder/zeroed ML features (only `Amount` is real), since the anonymized columns can't be reconstructed from real-world fields. This means the rule engine carries more of the real-time detection weight in the live demo, while the ML evaluation numbers are demonstrated separately via the Kaggle-shaped test set and Swagger UI.
+- Threshold values (900 km/h, 3 standard deviations, the 0.7/0.3 blend weights) are reasoned starting points, explicitly flagged as tunable rather than scientifically optimized constants.
+- No authentication/authorization layer — out of scope for this phase.
+- A real deployment would require additional security hardening, regulatory compliance work, human review processes, and validation on real (not synthetic) live data.
+
+## Future Scope
+
+- Feature-engineer real, live-transaction-shaped features and train a second model specifically for live scoring.
+- Add SHAP or feature-importance-based explainability for the ML side (rules are already explainable; the ML probability currently is not).
+- Add an Investigation view — click a user to see their full transaction history and behavioral profile.
+- Tune rule weights and the ML/rule blend ratio empirically, using the same precision/recall methodology used for model selection.
+- Add authentication and role-based access for a real analyst workflow.
+
+## Quick Reference
+
+- **Dataset:** 284,807 transactions, 492 fraud (0.17%)
+- **Final model:** Random Forest — Precision 0.96, Recall 0.80, F1 0.87, ROC-AUC 0.962, PR-AUC 0.877
+- **Rule engine:** 4 rules, weighted 50/25/20/20, max score 115
+- **Final risk formula:** `0.7 × ML probability + 0.3 × normalized rule score`
+- **Stack:** React, Node/Express, MongoDB, Python, scikit-learn, FastAPI, Socket.IO
+
+## License
+
+Specify your license here.
