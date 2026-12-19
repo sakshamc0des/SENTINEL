@@ -57,17 +57,15 @@ export function generateTransaction() {
   }
 }
 
-async function sendTransaction({ apiUrl, ingestionKey, organization }) {
-  const txn = generateTransaction()
+async function sendTransaction(txn, { apiUrl, ingestionKey }) {
   try {
     const response = await fetch(`${apiUrl}/transactions`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': ingestionKey || '',
-        'x-organization': organization,
       },
-      body: JSON.stringify({ ...txn, organization, demoGenerated: true }),
+      body: JSON.stringify({ ...txn, demoGenerated: true }),
     })
     const data = await response.json()
     if (!response.ok) throw new Error(data.error || `API returned ${response.status}`)
@@ -85,6 +83,9 @@ export function startGenerator({
   ingestionKey = process.env.INGESTION_API_KEY,
   organization = process.env.INGESTION_ORGANIZATION || 'Sentinel Demo',
   onTransaction = () => {},
+  onComplete = () => {},
+  onError = () => {},
+  deliverTransaction = (transaction, options) => sendTransaction(transaction, options),
   maxTransactions = Infinity,
 } = {}) {
   let stopped = false
@@ -92,15 +93,25 @@ export function startGenerator({
   let sent = 0
 
   function scheduleNext() {
-    if (stopped || sent >= maxTransactions) return
+    if (stopped) return
+    if (sent >= maxTransactions) {
+      stopped = true
+      onComplete()
+      return
+    }
     const delay = Math.floor(Math.random() * 2000) + 1000
     timeout = setTimeout(async () => {
-      const transaction = await sendTransaction({ apiUrl, ingestionKey, organization })
-      if (transaction) {
+      try {
+        const transaction = await deliverTransaction(generateTransaction(), { apiUrl, ingestionKey, organization })
+        if (!transaction) throw new Error('Transaction delivery failed')
         sent += 1
         onTransaction(transaction)
+        scheduleNext()
+      } catch (error) {
+        stopped = true
+        onError(error)
+        onComplete()
       }
-      scheduleNext()
     }, delay)
   }
 

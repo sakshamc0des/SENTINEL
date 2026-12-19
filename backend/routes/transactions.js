@@ -6,7 +6,7 @@ import { getIO } from '../socket.js'
 import { requireAuth } from '../middleware/auth.js'
 import { requireIngestionKey } from '../middleware/ingestion.js'
 import { transactionSchema } from '../validation/transaction.js'
-import { generateTransaction } from '../generator.js'
+import { startGenerator } from '../generator.js'
 
 const router = express.Router()
 const demoStreams = new Map()
@@ -88,7 +88,19 @@ router.post('/demo-stream/start', requireAuth, (req, res) => {
   if (activeStream) return res.json({ running: true })
 
   const stream = { stop: null }
-  stream.stop = generateDemoStream(organization, () => demoStreams.delete(organization))
+  stream.stop = startGenerator({
+    organization,
+    maxTransactions: 60,
+    deliverTransaction: async (generatedTransaction) => {
+      const input = transactionSchema.parse({ ...generatedTransaction, demoGenerated: true })
+      return processTransaction(input, organization)
+    },
+    onComplete: () => {
+      getIO().to(`org:${organization}`).emit('demo-stream-complete')
+      demoStreams.delete(organization)
+    },
+    onError: (error) => console.error('Demo transaction generator stopped:', error),
+  })
   demoStreams.set(organization, stream)
   res.status(202).json({ running: true, maxTransactions: 60 })
 })
@@ -98,45 +110,11 @@ router.post('/demo-stream/stop', requireAuth, (req, res) => {
   const stream = demoStreams.get(organization)
   if (stream) {
     stream.stop()
+    getIO().to(`org:${organization}`).emit('demo-stream-complete')
     demoStreams.delete(organization)
   }
   res.json({ running: false })
 })
-
-function generateDemoStream(organization, onComplete) {
-  let stopped = false
-  let timeout
-  let sent = 0
-
-  const schedule = () => {
-    if (stopped) return
-    if (sent >= 60) {
-      getIO().to(`org:${organization}`).emit('demo-stream-complete')
-      onComplete()
-      return
-    }
-    timeout = setTimeout(async () => {
-      try {
-        const input = transactionSchema.parse({ ...generateTransaction(), demoGenerated: true })
-        await processTransaction(input, organization)
-        sent += 1
-      } catch (error) {
-        console.error('Demo transaction generator stopped:', error)
-        stopped = true
-        getIO().to(`org:${organization}`).emit('demo-stream-complete')
-        onComplete()
-        return
-      }
-      schedule()
-    }, Math.floor(Math.random() * 2000) + 1000)
-  }
-
-  schedule()
-  return () => {
-    stopped = true
-    clearTimeout(timeout)
-  }
-}
 
 router.get('/demo-preview', async (_req, res, next) => {
   try {
@@ -171,7 +149,7 @@ router.get('/', requireAuth, async (req, res, next) => {
 router.post('/', requireIngestionKey, async (req, res, next) => {
   try {
     const input = transactionSchema.parse(req.body)
-    const organization = input.organization || process.env.INGESTION_ORGANIZATION || 'Sentinel Demo'
+    const organization = process.env.INGESTION_ORGANIZATION || 'Sentinel Demo'
     const transaction = await processTransaction(input, organization)
     res.status(201).json(transaction)
   } catch (err) {
