@@ -8,6 +8,8 @@ export default function Overview() {
   const [transactions, setTransactions] = useState([])
   const [summary, setSummary] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [creatingDemo, setCreatingDemo] = useState(false)
+  const [refreshKey, setRefreshKey] = useState(0)
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -35,7 +37,25 @@ export default function Overview() {
 
     socket.on('new-transaction', handleNewTransaction)
     return () => socket.off('new-transaction', handleNewTransaction)
-  }, [period])
+  }, [period, refreshKey])
+
+  async function createDemoData() {
+    setCreatingDemo(true)
+    setError('')
+    try {
+      const response = await fetch(`${API_BASE}/transactions/demo-data`, {
+        method: 'POST',
+        credentials: 'include',
+      })
+      const payload = await response.json()
+      if (!response.ok) throw new Error(payload?.error || 'Could not create demo data')
+      setRefreshKey((key) => key + 1)
+    } catch (err) {
+      setError(err.message || 'Could not create demo data.')
+    } finally {
+      setCreatingDemo(false)
+    }
+  }
 
   const total = summary?.total ?? transactions.length
   const flagged = summary?.flagged ?? transactions.filter((t) => t.status === 'high' || t.status === 'med').length
@@ -80,6 +100,17 @@ export default function Overview() {
 
       {loading && <div role="status" className="mt-4 rounded-lg border border-[#dde3dc] bg-[#fafbfa] px-4 py-3 text-[12px] text-[#718078]">Loading risk data…</div>}
       {error && <div role="alert" className="mt-4 rounded-lg border border-[#f2c4bd] bg-[#fff5f3] px-4 py-3 text-[12px] text-[#b84a40]">{error}</div>}
+      {!loading && !error && total === 0 && (
+        <div className="mt-5 flex flex-col gap-4 rounded-xl border border-[#ded7f1] bg-[#f8f6fc] p-5 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <div className="text-[13px] font-semibold text-[#24153f]">Your workspace is ready for data</div>
+            <p className="mt-1 max-w-[620px] text-[12px] leading-5 text-[#6b6478]">Generate clearly labeled synthetic transactions to explore the dashboard, or connect your own event stream from Workspace setup.</p>
+          </div>
+          <button type="button" onClick={createDemoData} disabled={creatingDemo} className="shrink-0 rounded-md bg-[#24153f] px-4 py-2.5 text-[12px] font-semibold text-white disabled:cursor-wait disabled:opacity-60">
+            {creatingDemo ? 'Generating…' : 'Generate demo data'}
+          </button>
+        </div>
+      )}
       <div className="mt-6 grid grid-cols-1 gap-px overflow-hidden rounded-lg border border-[#dde3dc] bg-[#dde3dc] sm:grid-cols-2 xl:grid-cols-4">
         {STATS.map((s) => (
           <div key={s.label} className="bg-white p-5">

@@ -45,6 +45,56 @@ router.get('/summary', requireAuth, async (req, res, next) => {
   }
 })
 
+router.post('/demo-data', requireAuth, async (req, res, next) => {
+  try {
+    const organization = req.user.organization || 'Sentinel Demo'
+    const existingDemoCount = await Transaction.countDocuments({ organization, demoGenerated: true })
+    if (existingDemoCount > 0) {
+      return res.json({ created: 0, total: existingDemoCount, alreadyGenerated: true })
+    }
+
+    const locations = [
+      { name: 'Mumbai', lat: 19.076, lon: 72.8777 },
+      { name: 'Bengaluru', lat: 12.9716, lon: 77.5946 },
+      { name: 'Delhi', lat: 28.6139, lon: 77.209 },
+      { name: 'Hyderabad', lat: 17.385, lon: 78.4867 },
+      { name: 'Pune', lat: 18.5204, lon: 73.8567 },
+    ]
+    const now = Date.now()
+    const demoTransactions = Array.from({ length: 48 }, (_, index) => {
+      const location = locations[index % locations.length]
+      const isHigh = index % 12 === 0
+      const isMedium = !isHigh && index % 4 === 0
+      const status = isHigh ? 'high' : isMedium ? 'med' : 'ok'
+      const riskScore = isHigh ? 0.72 + (index % 3) * 0.06 : isMedium ? 0.3 + (index % 3) * 0.04 : 0.04 + (index % 4) * 0.03
+
+      return {
+        userId: `demo-user-${(index % 16) + 1}`,
+        amount: 350 + ((index * 719) % 24500),
+        location: location.name,
+        lat: location.lat,
+        lon: location.lon,
+        deviceId: `demo-device-${(index % 11) + 1}`,
+        merchant: ['Northstar Market', 'Cedar Travel', 'Orbit Digital', 'Common Ground'][index % 4],
+        timestamp: new Date(now - (47 - index) * 30 * 60 * 1000),
+        riskScore,
+        status,
+        fraudReasons: isHigh ? ['Unrecognized device', 'Unusual transaction amount'] : isMedium ? ['Transaction pattern needs review'] : [],
+        ruleScore: isHigh ? 0.8 : isMedium ? 0.4 : 0.1,
+        organization,
+        demoGenerated: true,
+        modelVersion: 'synthetic-demo',
+        policyVersion: 'synthetic-demo-v1',
+      }
+    })
+
+    await Transaction.insertMany(demoTransactions)
+    res.status(201).json({ created: demoTransactions.length, total: demoTransactions.length, synthetic: true })
+  } catch (err) {
+    next(err)
+  }
+})
+
 router.get('/demo-preview', async (_req, res, next) => {
   try {
     const transactions = await Transaction.find({ organization: 'Sentinel Demo' })

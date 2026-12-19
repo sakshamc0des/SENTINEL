@@ -48,7 +48,7 @@ const lifecycle = [
   ['05', 'Investigations', 'Turn evidence into a clear analyst decision.'],
 ]
 
-export default function SentinelLandingFinal({ onOpenDashboard, theme = 'light', onToggleTheme }) {
+export default function SentinelLandingFinal({ onOpenDashboard, isAuthenticated = false, theme = 'light', onToggleTheme }) {
   const [activeStep, setActiveStep] = useState(0)
   const [integrationStep, setIntegrationStep] = useState(0)
   const integrationPausedRef = useRef(false)
@@ -101,8 +101,8 @@ export default function SentinelLandingFinal({ onOpenDashboard, theme = 'light',
           </nav>
           <div className="flex items-center gap-2">
             <button type="button" onClick={onToggleTheme} className="theme-toggle grid h-9 w-9 place-items-center rounded-full border border-[#d7ded8] bg-white text-[#526057]" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{theme === 'dark' ? <Sun size={14} /> : <Moon size={14} />}</button>
-            <button type="button" onClick={onOpenDashboard} className="hidden text-[13px] font-semibold text-[#526057] sm:block">Sign in</button>
-            <button type="button" onClick={onOpenDashboard} className="rounded-md bg-[#15171a] px-4 py-2.5 text-[13px] font-semibold text-white">Open console</button>
+            <button type="button" onClick={onOpenDashboard} className="hidden text-[13px] font-semibold text-[#526057] sm:block">{isAuthenticated ? 'Dashboard' : 'Sign in'}</button>
+            <button type="button" onClick={onOpenDashboard} className="rounded-md bg-[#15171a] px-4 py-2.5 text-[13px] font-semibold text-white">{isAuthenticated ? 'Open dashboard' : 'Open console'}</button>
           </div>
         </div>
       </header>

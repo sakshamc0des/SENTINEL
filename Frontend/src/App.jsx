@@ -74,7 +74,7 @@ export default function App() {
   if (view === 'landing') {
     return (
       <>
-        <SentinelLandingFinal theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} onOpenDashboard={() => {
+        <SentinelLandingFinal isAuthenticated={Boolean(user)} theme={theme} onToggleTheme={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} onOpenDashboard={() => {
           setActive('alerts')
           setView('dashboard')
         }} />

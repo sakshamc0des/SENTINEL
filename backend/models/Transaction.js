@@ -20,6 +20,7 @@ const transactionSchema = new mongoose.Schema({
   mlFeatures: { type: mongoose.Schema.Types.Mixed, default: null },
   groundTruth: { type: String, enum: ['fraud', 'legitimate', null], default: null },
   organization: { type: String, default: null, index: true },
+  demoGenerated: { type: Boolean, default: false },
   modelVersion: { type: String, default: 'v1-random-forest' },
   policyVersion: { type: String, default: 'risk-policy-v1' },
 })
