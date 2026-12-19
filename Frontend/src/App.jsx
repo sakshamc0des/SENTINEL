@@ -56,7 +56,7 @@ export default function App() {
   }, [])
 
   useEffect(() => {
-    if (!import.meta.env.DEV || view !== 'dashboard' || !user) return
+    if (view !== 'dashboard' || !user) return
 
     let active = true
     let startRequested = false
@@ -130,7 +130,7 @@ export default function App() {
       <main className="flex-1 overflow-y-auto bg-transparent p-3 pl-0">
         <div className="min-h-full rounded-[14px] bg-white">
         <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-[#e7ebe8] bg-white/95 px-8 backdrop-blur">
-          <div className="flex items-center gap-2 text-[12px] text-[#718078]"><span className="h-1.5 w-1.5 rounded-full bg-[#7c56d9]" />Demo environment · synthetic transactions{import.meta.env.DEV && view === 'dashboard' && user && <span className={`ml-1 ${demoStreamStatus === 'live' ? 'text-[#4f8065]' : demoStreamStatus === 'offline' ? 'text-[#b84a40]' : 'text-[#9a7420]'}`}>{demoStreamStatus === 'live' ? '· Live' : demoStreamStatus === 'offline' ? '· Feed unavailable' : '· Starting feed…'}</span>}</div>
+          <div className="flex items-center gap-2 text-[12px] text-[#718078]"><span className="h-1.5 w-1.5 rounded-full bg-[#7c56d9]" />Demo environment · synthetic transactions{view === 'dashboard' && user && <span className={`ml-1 ${demoStreamStatus === 'live' ? 'text-[#4f8065]' : demoStreamStatus === 'offline' ? 'text-[#b84a40]' : 'text-[#9a7420]'}`}>{demoStreamStatus === 'live' ? '· Live' : demoStreamStatus === 'offline' ? '· Feed unavailable' : '· Starting feed…'}</span>}</div>
           <div className="relative flex items-center gap-2"><button type="button" onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} className="grid h-9 w-9 place-items-center rounded-md border border-[#dfe4dc] bg-white text-[#526359]" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button><button type="button" onClick={() => setOnboardingOpen(true)} className="rounded-md border border-[#dfe4dc] bg-white px-3 py-2 text-[12px] text-[#526359]">Workspace setup</button><button type="button" onClick={() => setPeriod((current) => {
             const next = current === 'Last 24 hours' ? 'Last 7 days' : current === 'Last 7 days' ? 'Last 30 days' : 'Last 24 hours'
             localStorage.setItem('sentinel.period', next)

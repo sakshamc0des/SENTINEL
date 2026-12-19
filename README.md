@@ -102,7 +102,7 @@ This weighting favors the more rigorously validated ML model while still giving 
 
 ## Real-Time System
 
-- `backend/generator.js` simulates live traffic with synthetic transactions across 5 cities, recurring fake users, rotating known/unknown devices, and ~15% suspicious events. In local development, opening the authenticated dashboard automatically starts a continuous stream and leaving the dashboard stops it; authenticated backend endpoints can also start and stop it explicitly. Each event goes through the normal rules/ML pipeline and Socket.IO feed. The standalone script can be run manually with `INGESTION_API_KEY`.
+- `backend/generator.js` simulates live traffic with synthetic transactions across 5 cities, recurring fake users, rotating known/unknown devices, and ~15% suspicious events. Opening the authenticated dashboard automatically starts a continuous stream and leaving the dashboard stops it; authenticated backend endpoints can also start and stop it explicitly. The stream is labelled synthetic, and each event goes through the normal rules/ML pipeline and Socket.IO feed. The standalone script can be run manually with `INGESTION_API_KEY`.
 - Every transaction is processed through the full pipeline: rule engine → ML service call → combined score → saved to MongoDB → broadcast live via Socket.IO to every connected dashboard.
 - Transaction history is capped at the newest 200 records per organization; older transaction documents are removed on ingestion and when the backend starts. Audit logs are retained independently. The Overview's amount-at-risk total is calculated from flagged transactions among those latest 200 records.
 - Socket.IO pushes update the chart and Live Feed; Overview summary values refresh every 15 seconds.
