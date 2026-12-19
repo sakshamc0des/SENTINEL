@@ -1,6 +1,4 @@
-import { readFileSync } from 'node:fs'
-import { fileURLToPath } from 'node:url'
-import { dirname, join } from 'node:path'
+import { pathToFileURL } from 'node:url'
 
 const CITIES = [
   { name: 'Delhi, IN', lat: 28.6139, lon: 77.2090 },
@@ -12,20 +10,6 @@ const CITIES = [
 
 const MERCHANTS = ['Amazon', 'Swiggy', 'Zomato', 'Flipkart', 'Uber', 'BestBuy']
 const USERS = ['u_1001', 'u_1002', 'u_1003', 'u_1004', 'u_1005']
-const __dirname = dirname(fileURLToPath(import.meta.url))
-
-const csvPath = join(__dirname, '..', 'ml', 'creditcard.csv')
-const apiUrl = process.env.BACKEND_URL || 'http://127.0.0.1:4000'
-const ingestionKey = process.env.INGESTION_API_KEY
-const csvRows = readFileSync(csvPath, 'utf8').trim().split('\n')
-const csvHeaders = csvRows.shift().split(',')
-const datasetRows = csvRows.map((row) => {
-  const values = row.split(',')
-  return Object.fromEntries(csvHeaders.map((header, index) => [header, Number(values[index])]))
-})
-const fraudRows = datasetRows.filter((row) => row.Class === 1)
-const normalRows = datasetRows.filter((row) => row.Class === 0)
-
 const DEVICES_PER_USER = {
   u_1001: ['device_a1', 'device_a2'],
   u_1002: ['device_b1'],
@@ -43,7 +27,7 @@ function randomAmount(suspicious) {
   return Math.floor(Math.random() * 4000) + 100
 }
 
-function generateTransaction() {
+export function generateTransaction() {
   const isSuspicious = Math.random() < 0.15
   const userId = randomFrom(USERS)
   const city = randomFrom(CITIES)
@@ -55,12 +39,9 @@ function generateTransaction() {
     deviceId = randomFrom(DEVICES_PER_USER[userId])
   }
 
-  const datasetRow = randomFrom(isSuspicious ? fraudRows : normalRows)
   const mlFeatures = {
-    Time: datasetRow.Time,
-    ...Object.fromEntries(
-      Array.from({ length: 28 }, (_, index) => [`V${index + 1}`, datasetRow[`V${index + 1}`]])
-    ),
+    Time: Math.floor(Math.random() * 172800),
+    ...Object.fromEntries(Array.from({ length: 28 }, (_, index) => [`V${index + 1}`, (Math.random() - 0.5) * (isSuspicious ? 8 : 2)])),
     Amount: 0,
   }
 
@@ -76,7 +57,7 @@ function generateTransaction() {
   }
 }
 
-async function sendTransaction() {
+async function sendTransaction({ apiUrl, ingestionKey, organization }) {
   const txn = generateTransaction()
   try {
     const response = await fetch(`${apiUrl}/transactions`, {
@@ -84,25 +65,62 @@ async function sendTransaction() {
       headers: {
         'Content-Type': 'application/json',
         'x-api-key': ingestionKey || '',
-        'x-organization': 'Sentinel Demo',
+        'x-organization': organization,
       },
-      body: JSON.stringify(txn),
+      body: JSON.stringify({ ...txn, organization, demoGenerated: true }),
     })
     const data = await response.json()
+    if (!response.ok) throw new Error(data.error || `API returned ${response.status}`)
     const flag = data.riskScore > 0.5 ? '🔴' : data.riskScore > 0.25 ? '🟡' : '🟢'
     console.log(`${flag} ${txn.userId} | ₹${txn.amount} | ${txn.location} | risk: ${data.riskScore}`)
+    return data
   } catch (err) {
     console.error('Failed to send transaction:', err.message)
+    return null
   }
 }
 
-function scheduleNext() {
-  const delay = Math.floor(Math.random() * 2000) + 1000 // 1-3 seconds
-  setTimeout(async () => {
-    await sendTransaction()
-    scheduleNext()
-  }, delay)
+export function startGenerator({
+  apiUrl = process.env.BACKEND_URL || 'http://127.0.0.1:4000',
+  ingestionKey = process.env.INGESTION_API_KEY,
+  organization = process.env.INGESTION_ORGANIZATION || 'Sentinel Demo',
+  onTransaction = () => {},
+  maxTransactions = Infinity,
+} = {}) {
+  let stopped = false
+  let timeout
+  let sent = 0
+
+  function scheduleNext() {
+    if (stopped || sent >= maxTransactions) return
+    const delay = Math.floor(Math.random() * 2000) + 1000
+    timeout = setTimeout(async () => {
+      const transaction = await sendTransaction({ apiUrl, ingestionKey, organization })
+      if (transaction) {
+        sent += 1
+        onTransaction(transaction)
+      }
+      scheduleNext()
+    }, delay)
+  }
+
+  scheduleNext()
+  return {
+    stop() {
+      stopped = true
+      clearTimeout(timeout)
+    },
+    get sent() {
+      return sent
+    },
+  }
 }
 
-console.log(`Transaction generator started. Sending to ${apiUrl}/transactions...`)
-scheduleNext()
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const apiUrl = process.env.BACKEND_URL || 'http://127.0.0.1:4000'
+  if (!process.env.INGESTION_API_KEY) {
+    throw new Error('INGESTION_API_KEY is required to run the transaction generator')
+  }
+  console.log(`Transaction generator started. Sending to ${apiUrl}/transactions...`)
+  startGenerator({ apiUrl })
+}

@@ -100,7 +100,7 @@ This weighting favors the more rigorously validated ML model while still giving 
 
 ## Real-Time System
 
-- `backend/generator.js` simulates live traffic: realistic fake transactions across 5 real cities, 5 recurring fake users (so genuine transaction history builds up over time), rotating known/unknown devices, and ~15% deliberately suspicious transactions — sent every 1–3 seconds.
+- `backend/generator.js` simulates live traffic with synthetic transactions across 5 cities, recurring fake users, rotating known/unknown devices, and ~15% suspicious events. The authenticated dashboard can start a bounded 60-event stream; each event goes through the normal rules/ML pipeline and Socket.IO feed. The standalone script can also be run manually with `INGESTION_API_KEY`.
 - Every transaction is processed through the full pipeline: rule engine → ML service call → combined score → saved to MongoDB → broadcast live via Socket.IO to every connected dashboard.
 - The dashboard receives these pushes instantly, updating the Live Feed and Alerts panels in real time — no refreshing or polling required.
 

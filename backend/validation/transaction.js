@@ -14,4 +14,5 @@ export const transactionSchema = z.object({
     ...Object.fromEntries(Array.from({ length: 28 }, (_, index) => [`V${index + 1}`, z.number().finite()])),
   }).strict(),
   organization: z.string().trim().min(1).max(200).optional(),
+  demoGenerated: z.boolean().optional(),
 }).strict()
