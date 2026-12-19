@@ -1,16 +1,29 @@
 async function getMlProbability(transactionFeatures) {
-  const response = await fetch('http://localhost:8000/predict', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(transactionFeatures),
-  })
+  try {
+    const mlUrl = process.env.ML_SERVICE_URL || 'http://127.0.0.1:8000'
+    const response = await fetch(`${mlUrl}/predict`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-ml-secret': process.env.ML_SERVICE_SECRET || '',
+      },
+      body: JSON.stringify(transactionFeatures),
+    })
 
-  if (!response.ok) {
-    throw new Error(`ML service returned status ${response.status}`)
+    if (!response.ok) {
+      throw new Error(`ML service returned status ${response.status}`)
+    }
+
+    const data = await response.json()
+    const probability = Number(data.fraud_probability)
+    if (!Number.isFinite(probability) || probability < 0 || probability > 1) {
+      throw new Error('ML service returned an invalid probability')
+    }
+    return probability
+  } catch (error) {
+    console.warn('ML service unavailable; using rule-based scoring:', error.message)
+    return 0
   }
-
-  const data = await response.json()
-  return data.fraud_probability
 }
 
 export { getMlProbability }

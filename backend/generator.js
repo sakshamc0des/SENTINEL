@@ -1,3 +1,7 @@
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { dirname, join } from 'node:path'
+
 const CITIES = [
   { name: 'Delhi, IN', lat: 28.6139, lon: 77.2090 },
   { name: 'Mumbai, IN', lat: 19.0760, lon: 72.8777 },
@@ -8,6 +12,20 @@ const CITIES = [
 
 const MERCHANTS = ['Amazon', 'Swiggy', 'Zomato', 'Flipkart', 'Uber', 'BestBuy']
 const USERS = ['u_1001', 'u_1002', 'u_1003', 'u_1004', 'u_1005']
+const __dirname = dirname(fileURLToPath(import.meta.url))
+
+const csvPath = join(__dirname, '..', 'ml', 'creditcard.csv')
+const apiUrl = process.env.BACKEND_URL || 'http://127.0.0.1:4000'
+const ingestionKey = process.env.INGESTION_API_KEY
+const csvRows = readFileSync(csvPath, 'utf8').trim().split('\n')
+const csvHeaders = csvRows.shift().split(',')
+const datasetRows = csvRows.map((row) => {
+  const values = row.split(',')
+  return Object.fromEntries(csvHeaders.map((header, index) => [header, Number(values[index])]))
+})
+const fraudRows = datasetRows.filter((row) => row.Class === 1)
+const normalRows = datasetRows.filter((row) => row.Class === 0)
+
 const DEVICES_PER_USER = {
   u_1001: ['device_a1', 'device_a2'],
   u_1002: ['device_b1'],
@@ -37,6 +55,15 @@ function generateTransaction() {
     deviceId = randomFrom(DEVICES_PER_USER[userId])
   }
 
+  const datasetRow = randomFrom(isSuspicious ? fraudRows : normalRows)
+  const mlFeatures = {
+    Time: datasetRow.Time,
+    ...Object.fromEntries(
+      Array.from({ length: 28 }, (_, index) => [`V${index + 1}`, datasetRow[`V${index + 1}`]])
+    ),
+    Amount: 0,
+  }
+
   return {
     userId,
     amount: randomAmount(isSuspicious),
@@ -45,15 +72,20 @@ function generateTransaction() {
     lon: city.lon,
     deviceId,
     merchant: randomFrom(MERCHANTS),
+    mlFeatures,
   }
 }
 
 async function sendTransaction() {
   const txn = generateTransaction()
   try {
-    const response = await fetch('http://localhost:4000/transactions', {
+    const response = await fetch(`${apiUrl}/transactions`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'x-api-key': ingestionKey || '',
+        'x-organization': 'Sentinel Demo',
+      },
       body: JSON.stringify(txn),
     })
     const data = await response.json()
@@ -72,5 +104,5 @@ function scheduleNext() {
   }, delay)
 }
 
-console.log('Transaction generator started. Sending to http://localhost:4000/transactions...')
+console.log(`Transaction generator started. Sending to ${apiUrl}/transactions...`)
 scheduleNext()

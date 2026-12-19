@@ -1,3 +1,4 @@
+import json
 import pandas as pd
 import joblib
 from sklearn.model_selection import train_test_split
@@ -7,6 +8,10 @@ from sklearn.metrics import (
     confusion_matrix,
     roc_auc_score,
     average_precision_score,
+    precision_score,
+    recall_score,
+    f1_score,
+    brier_score_loss,
 )
 
 # Load the dataset
@@ -70,3 +75,20 @@ pr_auc = average_precision_score(y_test, rf_probabilities)
 print("\n--- Random Forest: Threshold-independent metrics ---")
 print("ROC-AUC:", roc_auc)
 print("PR-AUC:", pr_auc)
+
+confusion = confusion_matrix(y_test, rf_predictions)
+metrics = {
+    "model_version": "v1-random-forest",
+    "precision": float(precision_score(y_test, rf_predictions)),
+    "recall": float(recall_score(y_test, rf_predictions)),
+    "f1": float(f1_score(y_test, rf_predictions)),
+    "roc_auc": float(roc_auc),
+    "pr_auc": float(pr_auc),
+    "brier_score": float(brier_score_loss(y_test, rf_probabilities)),
+    "false_positive_rate": float(confusion[0, 1] / confusion[0].sum()),
+    "test_rows": int(len(y_test)),
+    "test_fraud_rows": int(y_test.sum()),
+}
+with open("model_metrics.json", "w", encoding="utf-8") as file:
+    json.dump(metrics, file, indent=2)
+print("Metrics saved to model_metrics.json")

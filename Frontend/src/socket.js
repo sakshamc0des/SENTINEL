@@ -1,5 +1,6 @@
 import { io } from 'socket.io-client'
+import { SOCKET_URL } from './config.js'
 
-const socket = io('http://localhost:4000')
+const socket = io(SOCKET_URL, { withCredentials: true })
 
 export default socket

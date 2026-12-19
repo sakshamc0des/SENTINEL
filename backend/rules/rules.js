@@ -97,6 +97,15 @@ function checkNewDevice(currentDeviceId, knownDeviceIds) {
   return { flagged: false, reason: null }
 }
 // Rule weights (from your project doc, section 6)
+const RISK_POLICY = Object.freeze({
+  manualReviewThreshold: Number(process.env.MANUAL_REVIEW_THRESHOLD || 0.25),
+  blockThreshold: Number(process.env.BLOCK_THRESHOLD || 0.50),
+  mlWeight: Number(process.env.ML_WEIGHT || 0.70),
+  ruleWeight: Number(process.env.RULE_WEIGHT || 0.30),
+  modelVersion: process.env.MODEL_VERSION || 'v1-random-forest',
+  policyVersion: 'risk-policy-v1',
+})
+
 const RULE_WEIGHTS = {
   impossibleTravel: 50,
   unusualAmount: 25,
@@ -138,7 +147,7 @@ function calculateRuleScore(currentTxn, context) {
 }
 function combineRiskScore(mlProbability, ruleScore, maxRuleScore = 115) {
   const normalizedRuleScore = ruleScore / maxRuleScore
-  const finalRisk = 0.7 * mlProbability + 0.3 * normalizedRuleScore
+  const finalRisk = RISK_POLICY.mlWeight * mlProbability + RISK_POLICY.ruleWeight * normalizedRuleScore
   return Math.round(finalRisk * 100) / 100
 }
-export { getDistanceKm, checkImpossibleTravel, checkUnusualAmount, checkRapidTransactions, checkNewDevice, calculateRuleScore, combineRiskScore }
+export { getDistanceKm, checkImpossibleTravel, checkUnusualAmount, checkRapidTransactions, checkNewDevice, calculateRuleScore, combineRiskScore, RISK_POLICY }

@@ -1,20 +1,28 @@
+import { API_BASE, normalizeTransactionPage, periodDays } from '../config.js'
 import { useEffect, useState } from 'react'
 import socket from '../socket'
 
 const RISK_STYLES = {
-  ok: 'text-[#3fb950]',
+  ok: 'text-[#4f8065]',
   med: 'text-[#d29922]',
   high: 'text-[#f0483e]',
 }
 
 export default function LiveFeed() {
+  const [period, setPeriod] = useState(localStorage.getItem('sentinel.period') || 'Last 24 hours')
   const [transactions, setTransactions] = useState([])
 
   useEffect(() => {
+    const listener = (event) => setPeriod(event.detail)
+    window.addEventListener('sentinel-period-change', listener)
+    return () => window.removeEventListener('sentinel-period-change', listener)
+  }, [])
+
+  useEffect(() => {
     // Load existing transactions when the page first loads
-    fetch('http://localhost:4000/transactions')
+    fetch(`${API_BASE}/transactions?days=${periodDays()}&limit=100`, { credentials: 'include' })
       .then((res) => res.json())
-      .then((data) => setTransactions(data.slice(0, 20)))
+      .then((data) => setTransactions(normalizeTransactionPage(data).slice(0, 20)))
 
     // Listen for new ones pushed live
     function handleNewTransaction(txn) {
@@ -26,21 +34,21 @@ export default function LiveFeed() {
     return () => {
       socket.off('new-transaction', handleNewTransaction)
     }
-  }, [])
+  }, [period])
 
   return (
     <div>
       <div className="flex items-baseline justify-between">
-        <h1 className="text-lg font-semibold text-neutral-100">Live Feed</h1>
-        <div className="font-mono text-[11px] text-neutral-500">
+        <h1 className="text-lg font-semibold text-[#17201b]">Live Feed</h1>
+        <div className="font-mono text-[11px] text-[#718078]">
           {transactions.length} transactions shown · live
         </div>
       </div>
 
-      <div className="mt-4 border border-line">
+      <div className="mt-4 border border-[#dfe4dc] bg-white">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-line text-left text-[11px] font-mono uppercase tracking-wide text-neutral-500">
+            <tr className="border-b border-[#dfe4dc] text-left text-[11px] font-mono uppercase tracking-wide text-[#718078]">
               <th className="px-4 py-2.5 font-medium">Transaction</th>
               <th className="px-4 py-2.5 font-medium">User</th>
               <th className="px-4 py-2.5 font-medium">Amount</th>
@@ -51,12 +59,12 @@ export default function LiveFeed() {
           </thead>
           <tbody>
             {transactions.map((r) => (
-              <tr key={r._id} className="border-b border-line last:border-0 hover:bg-white/[0.02]">
-                <td className="px-4 py-2.5 font-mono text-neutral-400">{r._id.slice(-8)}</td>
-                <td className="px-4 py-2.5 text-neutral-300">{r.userId}</td>
-                <td className="px-4 py-2.5 text-neutral-200">₹{r.amount}</td>
-                <td className="px-4 py-2.5 text-neutral-300">{r.location}</td>
-                <td className="px-4 py-2.5 text-neutral-300">{r.merchant}</td>
+              <tr key={r._id} className="border-b border-[#edf1ed] last:border-0 hover:bg-[#f7f9f6]">
+                <td className="px-4 py-2.5 font-mono text-[#718078]">{r._id.slice(-8)}</td>
+                <td className="px-4 py-2.5 text-[#526359]">{r.userId}</td>
+                <td className="px-4 py-2.5 text-[#17201b]">₹{r.amount}</td>
+                <td className="px-4 py-2.5 text-[#526359]">{r.location}</td>
+                <td className="px-4 py-2.5 text-[#526359]">{r.merchant}</td>
                 <td className={`px-4 py-2.5 text-right font-mono font-medium ${RISK_STYLES[r.status]}`}>
                   {Math.round(r.riskScore * 100)}
                 </td>

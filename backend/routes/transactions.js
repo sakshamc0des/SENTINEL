@@ -1,32 +1,88 @@
 import express from 'express'
 import Transaction from '../models/Transaction.js'
-import { calculateRuleScore, combineRiskScore } from '../rules/rules.js'
+import { calculateRuleScore, combineRiskScore, RISK_POLICY } from '../rules/rules.js'
 import { getMlProbability } from '../services/mlService.js'
 import { getIO } from '../socket.js'
+import { requireAuth } from '../middleware/auth.js'
+import { requireIngestionKey } from '../middleware/ingestion.js'
+import { transactionSchema } from '../validation/transaction.js'
 
 const router = express.Router()
 
 // GET /transactions
-router.get('/', async (req, res, next) => {
+router.get('/summary', requireAuth, async (req, res, next) => {
   try {
-    const transactions = await Transaction.find().sort({ timestamp: -1 })
-    res.json(transactions)
+    const allowedDays = new Set([1, 7, 30])
+    const days = allowedDays.has(Number(req.query.days)) ? Number(req.query.days) : 30
+    const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+    const organization = req.user.organization || 'Sentinel Demo'
+    const filter = { organization, timestamp: { $gte: start } }
+    const [total, ok, medium, high, blocked, amountResult] = await Promise.all([
+      Transaction.countDocuments(filter),
+      Transaction.countDocuments({ ...filter, status: 'ok' }),
+      Transaction.countDocuments({ ...filter, status: 'med' }),
+      Transaction.countDocuments({ ...filter, status: 'high' }),
+      Transaction.countDocuments({ ...filter, status: 'blocked' }),
+      Transaction.aggregate([
+        { $match: { ...filter, status: { $in: ['med', 'high', 'blocked'] } } },
+        { $group: { _id: null, amount: { $sum: '$amount' } } },
+      ]),
+    ])
+    res.json({
+      days,
+      total,
+      normal: ok,
+      medium,
+      high,
+      blocked,
+      flagged: medium + high + blocked,
+      amountAtRisk: amountResult[0]?.amount || 0,
+      start: start.toISOString(),
+      end: new Date().toISOString(),
+    })
+  } catch (err) {
+    next(err)
+  }
+})
+
+router.get('/demo-preview', async (_req, res, next) => {
+  try {
+    const transactions = await Transaction.find({ organization: 'Sentinel Demo' })
+      .sort({ timestamp: -1, _id: -1 }).limit(12)
+    res.json({ transactions, page: 1, limit: 12, total: transactions.length, pages: 1, demo: true })
+  } catch (err) {
+    next(err)
+  }
+})
+
+router.get('/', requireAuth, async (req, res, next) => {
+  try {
+    const page = Math.max(1, Number(req.query.page || 1))
+    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50)))
+    const allowedDays = new Set([1, 7, 30])
+    const days = allowedDays.has(Number(req.query.days)) ? Number(req.query.days) : 30
+    const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
+    const organization = req.user.organization || 'Sentinel Demo'
+    const filter = { organization, timestamp: { $gte: start } }
+    const [transactions, total] = await Promise.all([
+      Transaction.find(filter).sort({ timestamp: -1, _id: -1 }).skip((page - 1) * limit).limit(limit),
+      Transaction.countDocuments(filter),
+    ])
+    res.json({ transactions, page, limit, total, pages: Math.ceil(total / limit) })
   } catch (err) {
     next(err)
   }
 })
 
 // POST /transactions
-router.post('/', async (req, res, next) => {
+router.post('/', requireIngestionKey, async (req, res, next) => {
   try {
-    const { userId, amount, location, lat, lon, deviceId, merchant } = req.body
+    const input = transactionSchema.parse(req.body)
+    const { userId, amount, location, lat, lon, deviceId, merchant, mlFeatures } = input
+    const organization = process.env.INGESTION_ORGANIZATION || 'Sentinel Demo'
 
-    if (!userId || !amount || !location || !lat || !lon || !deviceId || !merchant) {
-      return res.status(400).json({ error: 'userId, amount, location, lat, lon, deviceId and merchant are required' })
-    }
-
-    // Get this user's real transaction history
-    const userHistory = await Transaction.find({ userId }).sort({ timestamp: -1 })
+    // Get this user's organization-scoped transaction history
+    const userHistory = await Transaction.find({ userId, organization }).sort({ timestamp: -1 })
 
     const previousTxn = userHistory[0] || null
 
@@ -47,27 +103,28 @@ router.post('/', async (req, res, next) => {
 
     const { score: ruleScore, reasons } = calculateRuleScore(currentTxn, context)
 
-    // ML features still placeholder for now (Kaggle-shaped model, discussed on Day 17)
-    const mlFeatures = {
-      Time: 0.0, V1: 0, V2: 0, V3: 0, V4: 0, V5: 0, V6: 0, V7: 0, V8: 0, V9: 0,
-      V10: 0, V11: 0, V12: 0, V13: 0, V14: 0, V15: 0, V16: 0, V17: 0, V18: 0,
-      V19: 0, V20: 0, V21: 0, V22: 0, V23: 0, V24: 0, V25: 0, V26: 0, V27: 0,
-      V28: 0, Amount: amount,
-    }
+    const liveMlFeatures = { ...mlFeatures, Amount: amount }
 
-    const mlProbability = await getMlProbability(mlFeatures)
+    const mlProbability = await getMlProbability(liveMlFeatures)
     const finalRiskScore = combineRiskScore(mlProbability, ruleScore)
 
        const newTxn = await Transaction.create({
       userId, amount, location, lat, lon, deviceId, merchant,
       riskScore: finalRiskScore,
-      status: finalRiskScore > 0.5 ? 'high' : finalRiskScore > 0.25 ? 'med' : 'ok',
-       fraudReasons: reasons,
+      mlProbability,
+      ruleScore,
+      mlFeatures: liveMlFeatures,
+      status: finalRiskScore > RISK_POLICY.blockThreshold ? 'high' : finalRiskScore > RISK_POLICY.manualReviewThreshold ? 'med' : 'ok',
+      fraudReasons: reasons,
+      organization,
+      modelVersion: process.env.MODEL_VERSION || 'v1-random-forest',
+      policyVersion: 'risk-policy-v1',
     })
+
 
     // Broadcast this new transaction to every connected dashboard
     const txnWithReasons = { ...newTxn.toObject(), fraudReasons: reasons }
-    getIO().emit('new-transaction', txnWithReasons)
+    getIO().to(`org:${organization}`).emit('new-transaction', txnWithReasons)
 
     res.status(201).json(txnWithReasons)
   } catch (err) {
