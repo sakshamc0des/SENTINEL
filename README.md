@@ -78,6 +78,8 @@ Two models were trained and compared on the same 80/20 train/test split (`random
 
 **Random Forest was selected as the production model.** It significantly outperformed Isolation Forest on every metric — expected, since labeled fraud examples were available and a supervised model can learn directly from confirmed fraud patterns. Isolation Forest's results are kept as documented comparison evidence rather than discarded, showing more than one approach was tested before selecting one.
 
+Transaction probabilities are returned by the trained Random Forest's `predict_proba`; they are not generated from the risk rules or hardcoded. Demo transaction inputs are synthetic, so their outputs are genuine model predictions for simulated features, not calibrated real-world fraud likelihoods. If the ML service is unavailable, the stored ML probability is `null` and the transaction is scored using rules only rather than reporting a fabricated 0%.
+
 ## Rule Engine (Explainability Layer)
 
 Four independent rules, each returning `{ flagged: true/false, reason: "..." }`:
@@ -100,13 +102,14 @@ This weighting favors the more rigorously validated ML model while still giving 
 
 ## Real-Time System
 
-- `backend/generator.js` simulates live traffic with synthetic transactions across 5 cities, recurring fake users, rotating known/unknown devices, and ~15% suspicious events. The authenticated dashboard can start a bounded 60-event stream; each event goes through the normal rules/ML pipeline and Socket.IO feed. The standalone script can also be run manually with `INGESTION_API_KEY`.
+- `backend/generator.js` simulates live traffic with synthetic transactions across 5 cities, recurring fake users, rotating known/unknown devices, and ~15% suspicious events. In local development, opening the authenticated dashboard automatically starts a continuous stream and leaving the dashboard stops it; authenticated backend endpoints can also start and stop it explicitly. Each event goes through the normal rules/ML pipeline and Socket.IO feed. The standalone script can be run manually with `INGESTION_API_KEY`.
 - Every transaction is processed through the full pipeline: rule engine → ML service call → combined score → saved to MongoDB → broadcast live via Socket.IO to every connected dashboard.
-- The dashboard receives these pushes instantly, updating the Live Feed and Alerts panels in real time — no refreshing or polling required.
+- Transaction history is capped at the newest 200 records per organization; older transaction documents are removed on ingestion and when the backend starts. Audit logs are retained independently. The Overview's amount-at-risk total is calculated from flagged transactions among those latest 200 records.
+- Socket.IO pushes update the chart and Live Feed; Overview summary values refresh every 15 seconds.
 
 ## Dashboard Modules
 
-- **Overview** — live totals (transactions today, flagged count, blocked count, amount at risk) and a bar chart of transaction volume vs. flagged volume, updating live.
+- **Overview** — recent transaction totals (up to 200 retained records), flagged and blocked counts, amount at risk for the latest 200 records, and a live, rolling 10-minute volume/risk chart.
 - **Live Feed** — a real-time table of every transaction as it arrives, color-coded by risk level (green/amber/red).
 - **Alerts** — only transactions above the medium-risk threshold, each showing the exact list of reasons it was flagged (e.g. "7192km travel in 0.1 minutes (implied speed 5,820,618 km/h)", "Amount is 4.9 standard deviations above user's average").
 

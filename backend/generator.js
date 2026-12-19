@@ -10,6 +10,16 @@ const CITIES = [
 
 const MERCHANTS = ['Amazon', 'Swiggy', 'Zomato', 'Flipkart', 'Uber', 'BestBuy']
 const USERS = ['u_1001', 'u_1002', 'u_1003', 'u_1004', 'u_1005']
+const FRAUD_FEATURE_PROFILE = {
+  V14: [-6.185, 2],
+  V10: [-4.321, 2],
+  V4: [3.89, 1.8],
+  V12: [-5.021, 2],
+  V17: [-6.147, 2.5],
+  V3: [-4.63, 2.5],
+  V11: [3.193, 1.8],
+  V16: [-3.892, 2],
+}
 const DEVICES_PER_USER = {
   u_1001: ['device_a1', 'device_a2'],
   u_1002: ['device_b1'],
@@ -23,12 +33,18 @@ function randomFrom(arr) {
 }
 
 function randomAmount(suspicious) {
-  if (suspicious) return Math.floor(Math.random() * 90000) + 10000
+  if (suspicious) return Math.floor(Math.random() * 15000) + 10000
   return Math.floor(Math.random() * 4000) + 100
 }
 
-export function generateTransaction() {
-  const isSuspicious = Math.random() < 0.15
+function gaussianRandom() {
+  const first = Math.max(Math.random(), Number.EPSILON)
+  const second = Math.random()
+  return Math.sqrt(-2 * Math.log(first)) * Math.cos(2 * Math.PI * second)
+}
+
+export function generateTransaction({ suspicious = Math.random() < 0.15 } = {}) {
+  const isSuspicious = suspicious
   const userId = randomFrom(USERS)
   const city = randomFrom(CITIES)
 
@@ -41,8 +57,13 @@ export function generateTransaction() {
 
   const mlFeatures = {
     Time: Math.floor(Math.random() * 172800),
-    ...Object.fromEntries(Array.from({ length: 28 }, (_, index) => [`V${index + 1}`, (Math.random() - 0.5) * (isSuspicious ? 8 : 2)])),
+    ...Object.fromEntries(Array.from({ length: 28 }, (_, index) => [`V${index + 1}`, gaussianRandom()])),
     Amount: 0,
+  }
+  if (isSuspicious) {
+    for (const [feature, [center, spread]] of Object.entries(FRAUD_FEATURE_PROFILE)) {
+      mlFeatures[feature] = center + gaussianRandom() * spread
+    }
   }
 
   return {

@@ -23,7 +23,7 @@ async function getMlProbability(transactionFeatures) {
     return probability
   } catch (error) {
     console.warn('ML service unavailable; using rule-based scoring:', error.message)
-    return 0
+    return null
   }
 }
 

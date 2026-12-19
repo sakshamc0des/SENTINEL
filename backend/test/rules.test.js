@@ -5,6 +5,10 @@ import { calculateRuleScore, combineRiskScore, RISK_POLICY } from '../rules/rule
 test('combines ML and rule scores consistently', () => {
   assert.equal(combineRiskScore(1, 115), 1)
   assert.equal(combineRiskScore(0, 0), 0)
+})
+
+test('uses the rule score when the ML probability is unavailable', () => {
+  assert.equal(combineRiskScore(null, 57.5), 0.5)
   assert.equal(RISK_POLICY.manualReviewThreshold, 0.25)
   assert.equal(RISK_POLICY.blockThreshold, 0.5)
 })

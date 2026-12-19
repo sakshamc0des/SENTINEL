@@ -8,6 +8,7 @@ export default function CaseScreen() {
   const [alerts, setAlerts] = useState([])
   const [selectedId, setSelectedId] = useState(null)
   const [actionMessage, setActionMessage] = useState('')
+  const [actionLoading, setActionLoading] = useState(false)
   const [auditLogs, setAuditLogs] = useState([])
 
   useEffect(() => {
@@ -18,16 +19,20 @@ export default function CaseScreen() {
 
   useEffect(() => {
     fetch(`${API_BASE}/transactions?days=${periodDays()}&limit=100`, { credentials: 'include' })
-      .then((response) => response.json())
+      .then((response) => {
+        if (!response.ok) throw new Error(`Could not load alerts (HTTP ${response.status})`)
+        return response.json()
+      })
       .then((payload) => {
         const transactions = normalizeTransactionPage(payload)
-        const flagged = transactions.filter((transaction) => transaction.riskScore > 0.25).slice(0, 30)
+        const flagged = transactions.filter((transaction) => transaction.riskScore > 0.25 && ['high', 'med'].includes(transaction.status)).slice(0, 30)
         setAlerts(flagged)
         setSelectedId((current) => current || flagged[0]?._id || null)
       })
+      .catch((error) => setActionMessage(error.message))
 
     const handleTransaction = (transaction) => {
-      if (transaction.riskScore <= 0.25) return
+      if (transaction.riskScore <= 0.25 || !['high', 'med'].includes(transaction.status)) return
       setAlerts((current) => [transaction, ...current.filter((item) => item._id !== transaction._id)].slice(0, 30))
       setSelectedId((current) => current || transaction._id)
     }
@@ -51,6 +56,7 @@ export default function CaseScreen() {
     const confirmed = window.confirm(status === 'safe' ? 'Mark this case safe? This decision will be audited.' : 'Block this case? This decision will be audited.')
     if (!confirmed) return
     setActionMessage('')
+    setActionLoading(true)
     try {
       const response = await fetch(`${API_BASE}/cases/${selected._id}/status`, {
         method: 'PATCH',
@@ -58,22 +64,28 @@ export default function CaseScreen() {
         credentials: 'include',
         body: JSON.stringify({ status, note: status === 'safe' ? 'Marked safe by analyst' : 'Blocked for review' }),
       })
-      const data = await response.json()
+      const contentType = response.headers.get('content-type') || ''
+      const data = contentType.includes('application/json') ? await response.json() : {}
       if (!response.ok) {
-        setActionMessage(data.error === 'Authentication required' ? 'Sign in required before changing case status.' : data.error)
+        setActionMessage(data.error === 'Authentication required' ? 'Sign in required before changing case status.' : data.error || `Could not update case (HTTP ${response.status}).`)
         return
       }
-      setAlerts((current) => current.map((alert) => alert._id === data._id ? data : alert))
+      const remainingAlerts = alerts.filter((alert) => alert._id !== data._id && ['high', 'med'].includes(alert.status))
+      setAlerts(remainingAlerts)
+      setSelectedId(remainingAlerts[0]?._id || null)
+      setAuditLogs([])
       setActionMessage(status === 'safe' ? 'Case marked safe.' : 'Case blocked.')
     } catch {
       setActionMessage('Could not reach the case service.')
+    } finally {
+      setActionLoading(false)
     }
   }
 
   return (
     <div className="h-[calc(100vh-148px)] min-h-[620px] overflow-hidden rounded-xl border border-[#e1e6e1] bg-white">
       {alerts.length === 0 ? (
-        <div className="grid h-full place-items-center"><div className="text-center"><ShieldAlert size={28} className="mx-auto text-[#a2aaa4]" /><h1 className="mt-3 text-[16px] font-semibold">No alerts to investigate</h1><p className="mt-1 text-[12px] text-[#718078]">Waiting for suspicious activity.</p></div></div>
+        <div className="grid h-full place-items-center"><div className="text-center">{actionMessage && <div role="status" className="mb-5 rounded-md border border-[#dfe4dc] bg-[#fafbfa] px-4 py-3 text-[11px] text-[#526359]">{actionMessage}</div>}<ShieldAlert size={28} className="mx-auto text-[#a2aaa4]" /><h1 className="mt-3 text-[16px] font-semibold">No alerts to investigate</h1><p className="mt-1 text-[12px] text-[#718078]">Waiting for suspicious activity.</p></div></div>
       ) : (
         <div className="grid h-full grid-cols-[210px_1fr]">
           <aside className="border-r border-[#e7ebe7] bg-[#fafbfa]">
@@ -97,8 +109,8 @@ export default function CaseScreen() {
               <header className="flex h-16 items-center justify-between border-b border-[#e7ebe7] px-5">
                 <div className="flex items-center gap-3"><div className="grid h-9 w-9 place-items-center rounded-full bg-[#f1ecff] text-[11px] font-semibold text-[#7c56d9]">{selected.userId.slice(-2)}</div><div><div className="text-[13px] font-semibold">{selected.userId}</div><div className="mt-0.5 font-mono text-[8px] text-[#718078]">{selected._id.slice(-12)}</div></div></div>
                 <div className="flex items-center gap-2">
-                  <button type="button" onClick={() => updateStatus('safe')} className="flex h-9 items-center gap-2 rounded-md border border-[#dfe4dc] px-3 text-[11px] text-[#526359]"><Check size={13} /> Mark safe</button>
-                  <button type="button" onClick={() => updateStatus('blocked')} className="flex h-9 items-center gap-2 rounded-md bg-[#c84f43] px-3 text-[11px] font-semibold text-white"><ShieldAlert size={13} /> Block</button>
+                  <button type="button" disabled={actionLoading} onClick={() => updateStatus('safe')} className="flex h-9 items-center gap-2 rounded-md border border-[#dfe4dc] px-3 text-[11px] text-[#526359] disabled:opacity-50"><Check size={13} /> Mark safe</button>
+                  <button type="button" disabled={actionLoading} onClick={() => updateStatus('blocked')} className="flex h-9 items-center gap-2 rounded-md bg-[#c84f43] px-3 text-[11px] font-semibold text-white disabled:opacity-50"><ShieldAlert size={13} /> Block</button>
                 </div>
               </header>
 
@@ -119,7 +131,7 @@ export default function CaseScreen() {
                     <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-[#e1e6e1] bg-[#e1e6e1]">
                       <DetailPanel label="User ID" value={selected.userId} />
                       <DetailPanel label="Transaction ID" value={selected._id.slice(-12)} />
-                      <DetailPanel label="Status" value={selected.status === 'high' ? 'High risk' : 'Medium risk'} />
+                      <DetailPanel label="Status" value={{ high: 'High risk', med: 'Medium risk', blocked: 'Blocked', safe: 'Marked safe', ok: 'Normal' }[selected.status] || selected.status} />
                       <DetailPanel label="Timestamp" value={new Date(selected.timestamp).toLocaleString()} />
                     </div>
                   </div>
@@ -132,7 +144,7 @@ export default function CaseScreen() {
                       <div key={reason} className="rounded-md border border-[#e1e6e1] bg-[#fafbfa] p-3"><div className="flex items-start gap-2 text-[11px] leading-5 text-[#526359]"><span className="mt-1 h-1.5 w-1.5 shrink-0 rounded-full bg-[#d65e50]" />{reason}</div></div>
                     ))}
                   </div>
-                  <div className="mt-5 rounded-lg border border-[#e1e6e1] p-4"><div className="text-[10px] text-[#718078]">Model probability</div><div className="mt-2 text-[22px] font-semibold">{selected.mlProbability == null ? '—' : Math.round(selected.mlProbability * 100)}</div><div className="mt-1 h-1.5 overflow-hidden rounded-full bg-[#edf0ed]"><div className="h-full rounded-full bg-[#7c56d9]" style={{ width: `${selected.mlProbability ? selected.mlProbability * 100 : 0}%` }} /></div></div>
+                  <div className="mt-5 rounded-lg border border-[#e1e6e1] p-4"><div className="text-[10px] text-[#718078]">Model probability</div><div className="mt-2 text-[22px] font-semibold">{selected.mlProbability == null ? 'Unavailable' : `${Math.round(selected.mlProbability * 100)}%`}</div><div className="mt-1 text-[9px] text-[#718078]">{selected.mlProbability == null ? 'ML service offline · rules-only score' : 'Trained model prediction'}</div><div className="mt-2 h-1.5 overflow-hidden rounded-full bg-[#edf0ed]"><div className="h-full rounded-full bg-[#7c56d9]" style={{ width: `${selected.mlProbability == null ? 0 : selected.mlProbability * 100}%` }} /></div></div>
                   <div className="mt-5 rounded-lg border border-[#e1e6e1] p-4">
                     <div className="text-[10px] font-semibold">Audit history</div>
                     {auditLogs.length === 0 ? <div className="mt-2 text-[10px] text-[#718078]">No recorded decisions</div> : auditLogs.map((log) => <div key={log._id} className="mt-2 border-t border-[#edf0ec] pt-2 text-[9px] text-[#718078]"><div className="font-semibold text-[#526359]">{log.action}</div><div>{log.actorEmail}</div><div>{new Date(log.createdAt).toLocaleString()}</div></div>)}

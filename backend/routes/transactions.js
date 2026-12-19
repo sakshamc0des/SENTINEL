@@ -7,6 +7,7 @@ import { requireAuth } from '../middleware/auth.js'
 import { requireIngestionKey } from '../middleware/ingestion.js'
 import { transactionSchema } from '../validation/transaction.js'
 import { startGenerator } from '../generator.js'
+import { MAX_TRANSACTIONS_PER_ORGANIZATION, pruneOldTransactions } from '../services/transactionRetention.js'
 
 const router = express.Router()
 const demoStreams = new Map()
@@ -41,6 +42,7 @@ async function processTransaction(input, organization) {
     modelVersion: process.env.MODEL_VERSION || 'v1-random-forest',
     policyVersion: 'risk-policy-v1',
   })
+  await pruneOldTransactions(Transaction, organization)
   const transactionWithReasons = { ...transaction.toObject(), fraudReasons: reasons }
   getIO().to(`org:${organization}`).emit('new-transaction', transactionWithReasons)
   return transactionWithReasons
@@ -54,21 +56,24 @@ router.get('/summary', requireAuth, async (req, res, next) => {
     const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
     const organization = req.user.organization || 'Sentinel Demo'
     const filter = { organization, timestamp: { $gte: start } }
-    const [total, ok, medium, high, blocked, amountResult] = await Promise.all([
+    const [total, normal, medium, high, blocked, amountResult] = await Promise.all([
       Transaction.countDocuments(filter),
-      Transaction.countDocuments({ ...filter, status: 'ok' }),
+      Transaction.countDocuments({ ...filter, status: { $in: ['ok', 'safe'] } }),
       Transaction.countDocuments({ ...filter, status: 'med' }),
       Transaction.countDocuments({ ...filter, status: 'high' }),
       Transaction.countDocuments({ ...filter, status: 'blocked' }),
       Transaction.aggregate([
-        { $match: { ...filter, status: { $in: ['med', 'high', 'blocked'] } } },
+        { $match: filter },
+        { $sort: { timestamp: -1, _id: -1 } },
+        { $limit: MAX_TRANSACTIONS_PER_ORGANIZATION },
+        { $match: { status: { $in: ['med', 'high', 'blocked'] } } },
         { $group: { _id: null, amount: { $sum: '$amount' } } },
       ]),
     ])
     res.json({
       days,
       total,
-      normal: ok,
+      normal,
       medium,
       high,
       blocked,
@@ -87,10 +92,8 @@ router.post('/demo-stream/start', requireAuth, (req, res) => {
   const activeStream = demoStreams.get(organization)
   if (activeStream) return res.json({ running: true })
 
-  const stream = { stop: null }
-  stream.stop = startGenerator({
+  const stream = startGenerator({
     organization,
-    maxTransactions: 60,
     deliverTransaction: async (generatedTransaction) => {
       const input = transactionSchema.parse({ ...generatedTransaction, demoGenerated: true })
       return processTransaction(input, organization)
@@ -102,7 +105,7 @@ router.post('/demo-stream/start', requireAuth, (req, res) => {
     onError: (error) => console.error('Demo transaction generator stopped:', error),
   })
   demoStreams.set(organization, stream)
-  res.status(202).json({ running: true, maxTransactions: 60 })
+  res.status(202).json({ running: true })
 })
 
 router.post('/demo-stream/stop', requireAuth, (req, res) => {
@@ -129,7 +132,7 @@ router.get('/demo-preview', async (_req, res, next) => {
 router.get('/', requireAuth, async (req, res, next) => {
   try {
     const page = Math.max(1, Number(req.query.page || 1))
-    const limit = Math.min(100, Math.max(1, Number(req.query.limit || 50)))
+    const limit = Math.min(MAX_TRANSACTIONS_PER_ORGANIZATION, Math.max(1, Number(req.query.limit || 50)))
     const allowedDays = new Set([1, 7, 30])
     const days = allowedDays.has(Number(req.query.days)) ? Number(req.query.days) : 30
     const start = new Date(Date.now() - days * 24 * 60 * 60 * 1000)

@@ -147,6 +147,7 @@ function calculateRuleScore(currentTxn, context) {
 }
 function combineRiskScore(mlProbability, ruleScore, maxRuleScore = 115) {
   const normalizedRuleScore = ruleScore / maxRuleScore
+  if (mlProbability == null) return Math.round(normalizedRuleScore * 100) / 100
   const finalRisk = RISK_POLICY.mlWeight * mlProbability + RISK_POLICY.ruleWeight * normalizedRuleScore
   return Math.round(finalRisk * 100) / 100
 }

@@ -27,6 +27,7 @@ export default function App() {
   const [onboardingOpen, setOnboardingOpen] = useState(false)
   const [authOpen, setAuthOpen] = useState(false)
   const [user, setUser] = useState(null)
+  const [demoStreamStatus, setDemoStreamStatus] = useState('off')
   const [period, setPeriod] = useState(() => localStorage.getItem('sentinel.period') || 'Last 24 hours')
   const [profileMenuOpen, setProfileMenuOpen] = useState(false)
   const [theme, setTheme] = useState(() => localStorage.getItem('sentinel.theme') || 'light')
@@ -53,6 +54,43 @@ export default function App() {
     window.addEventListener('sentinel-period-change', onPeriodChange)
     return () => window.removeEventListener('sentinel-period-change', onPeriodChange)
   }, [])
+
+  useEffect(() => {
+    if (!import.meta.env.DEV || view !== 'dashboard' || !user) return
+
+    let active = true
+    let startRequested = false
+    const timer = setTimeout(async () => {
+      startRequested = true
+      setDemoStreamStatus('starting')
+      try {
+        const response = await fetch(`${API_BASE}/transactions/demo-stream/start`, {
+          method: 'POST',
+          credentials: 'include',
+        })
+        if (!response.ok) throw new Error(`Demo stream returned HTTP ${response.status}`)
+        if (!active) {
+          await fetch(`${API_BASE}/transactions/demo-stream/stop`, { method: 'POST', credentials: 'include' })
+          return
+        }
+        setDemoStreamStatus('live')
+      } catch {
+        if (active) setDemoStreamStatus('offline')
+      }
+    }, 500)
+
+    return () => {
+      active = false
+      clearTimeout(timer)
+      if (startRequested) {
+        void fetch(`${API_BASE}/transactions/demo-stream/stop`, {
+          method: 'POST',
+          credentials: 'include',
+          keepalive: true,
+        })
+      }
+    }
+  }, [view, user])
 
   const handleProfile = async () => {
     if (!user) {
@@ -90,9 +128,9 @@ export default function App() {
     <div className={`sentinel-dashboard flex h-screen ${theme === 'dark' ? 'theme-dark' : 'theme-light'}`}>
       <Sidebar active={active} onSelect={setActive} onOpenLanding={() => setView('landing')} />
       <main className="flex-1 overflow-y-auto bg-transparent p-3 pl-0">
-        <div className="h-full min-h-[700px] overflow-hidden rounded-[14px] bg-white">
+        <div className="min-h-full rounded-[14px] bg-white">
         <header className="sticky top-0 z-30 flex h-[72px] items-center justify-between border-b border-[#e7ebe8] bg-white/95 px-8 backdrop-blur">
-          <div className="flex items-center gap-2 text-[12px] text-[#718078]"><span className="h-1.5 w-1.5 rounded-full bg-[#7c56d9]" />Demo environment · synthetic transactions</div>
+          <div className="flex items-center gap-2 text-[12px] text-[#718078]"><span className="h-1.5 w-1.5 rounded-full bg-[#7c56d9]" />Demo environment · synthetic transactions{import.meta.env.DEV && view === 'dashboard' && user && <span className={`ml-1 ${demoStreamStatus === 'live' ? 'text-[#4f8065]' : demoStreamStatus === 'offline' ? 'text-[#b84a40]' : 'text-[#9a7420]'}`}>{demoStreamStatus === 'live' ? '· Live' : demoStreamStatus === 'offline' ? '· Feed unavailable' : '· Starting feed…'}</span>}</div>
           <div className="relative flex items-center gap-2"><button type="button" onClick={() => setTheme((current) => current === 'dark' ? 'light' : 'dark')} className="grid h-9 w-9 place-items-center rounded-md border border-[#dfe4dc] bg-white text-[#526359]" title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'} aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}>{theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}</button><button type="button" onClick={() => setOnboardingOpen(true)} className="rounded-md border border-[#dfe4dc] bg-white px-3 py-2 text-[12px] text-[#526359]">Workspace setup</button><button type="button" onClick={() => setPeriod((current) => {
             const next = current === 'Last 24 hours' ? 'Last 7 days' : current === 'Last 7 days' ? 'Last 30 days' : 'Last 24 hours'
             localStorage.setItem('sentinel.period', next)

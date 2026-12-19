@@ -16,6 +16,7 @@ import caseRoutes from './routes/cases.js'
 import aiRoutes from './routes/ai.js'
 import workspaceRoutes from './routes/workspaces.js'
 import Transaction from './models/Transaction.js'
+import { pruneOldTransactions } from './services/transactionRetention.js'
 import errorHandler from './middleware/errorHandler.js'
 import { initSocket } from './socket.js'
 
@@ -112,8 +113,14 @@ mongoose.connect(process.env.MONGO_URI)
     console.log('MongoDB connected')
     const retentionDays = Math.max(1, Number(process.env.TRANSACTION_RETENTION_DAYS || 90))
     const cutoff = new Date(Date.now() - retentionDays * 24 * 60 * 60 * 1000)
-    const deleted = await Transaction.deleteMany({ timestamp: { $lt: cutoff } })
-    if (deleted.deletedCount > 0) console.log(`Retention: deleted ${deleted.deletedCount} transactions older than ${retentionDays} days`)
+    const expired = await Transaction.deleteMany({ timestamp: { $lt: cutoff } })
+    const organizations = await Transaction.distinct('organization')
+    let prunedCount = 0
+    for (const organization of organizations) {
+      prunedCount += await pruneOldTransactions(Transaction, organization)
+    }
+    const deletedCount = expired.deletedCount + prunedCount
+    if (deletedCount > 0) console.log(`Retention: deleted ${deletedCount} expired or excess transactions`)
   })
   .catch((err) => console.error('MongoDB connection error:', err))
 
