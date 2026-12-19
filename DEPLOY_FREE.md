@@ -3,7 +3,7 @@
 This repository includes a Render Blueprint for a **demo/staging** deployment:
 
 - `sentinel-app`: Node API and built React app served on the same origin.
-- `sentinel-ml`: FastAPI inference service that loads the tracked model artifact.
+- `sentinel-fraud-ml`: FastAPI inference service that loads the fraud model tracked in this repository.
 - MongoDB Atlas M0: external database supplied by you.
 
 Render's free web services sleep when idle and may take about a minute to wake. They have limited memory, usage, and no production SLA. Do not use this setup for live payment decisions or regulated customer data.
@@ -18,11 +18,13 @@ Create an Atlas database user and database. Render's free outbound IPs may not b
 
 1. Push this repository to GitHub.
 2. In Render, choose **New → Blueprint** and select the repository's `render.yaml`.
-3. Use a unique service name if `sentinel-app` or `sentinel-ml` is already taken. If you change either name, update `PUBLIC_API_URL`, `FRONTEND_URL`, and `ML_SERVICE_URL` in the Blueprint before deploying.
+3. Use a unique service name if `sentinel-app` or `sentinel-fraud-ml` is already taken. If you change either name, update `PUBLIC_API_URL`, `FRONTEND_URL`, and `ML_SERVICE_URL` in the Blueprint before deploying.
 4. Render will prompt for values marked `sync: false`. Generate independent random values for `JWT_SECRET` and `INGESTION_API_KEY`; use at least 32 random characters for the JWT secret.
 5. Generate one long random `ML_SERVICE_SECRET` and enter the **same value** for both services.
 6. Enter the rotated Atlas connection string for `MONGO_URI`. `GEMINI_API_KEY` is optional and is needed only for Gemini-backed chat.
 7. Deploy both services. The ML service may take several minutes on its first free build while Python packages are installed.
+
+Do not point `ML_SERVICE_URL` at a different model service. The fraud API in this repository exposes `/ready` and `/predict` and returns `fraud_probability`; a service with a different `/openapi.json` contract cannot score these transactions.
 
 Suggested secret generation command (run locally; never commit the output):
 
@@ -39,7 +41,7 @@ Use the Render dashboard's service URLs:
 - App: `https://sentinel-app.onrender.com`
 - Backend readiness: `https://sentinel-app.onrender.com/ready`
 - Backend liveness: `https://sentinel-app.onrender.com/live`
-- ML readiness: `https://sentinel-ml.onrender.com/ready`
+- ML readiness: `https://sentinel-fraud-ml.onrender.com/ready`
 
 Expected readiness responses are HTTP 200; the ML response must include `"model_loaded": true`, and backend readiness must include `"mongodb": true`.
 

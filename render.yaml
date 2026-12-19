@@ -1,6 +1,6 @@
 services:
   - type: web
-    name: sentinel-ml
+    name: sentinel-fraud-ml
     runtime: python
     plan: free
     rootDir: ml
@@ -32,7 +32,7 @@ services:
       - key: FRONTEND_URL
         value: https://sentinel-app.onrender.com
       - key: ML_SERVICE_URL
-        value: https://sentinel-ml.onrender.com
+        value: https://sentinel-fraud-ml.onrender.com
       - key: ML_SERVICE_SECRET
         sync: false
       - key: MONGO_URI
