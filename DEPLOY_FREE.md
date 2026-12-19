@@ -2,7 +2,7 @@
 
 This repository includes a Render Blueprint for a **demo/staging** deployment:
 
-- `sentinel-app`: Node API and built React app served on the same origin.
+- `sentinel-backend-28t1`: Node API and built React app served on the same origin.
 - `sentinel-fraud-ml`: FastAPI inference service that loads the fraud model tracked in this repository.
 - MongoDB Atlas M0: external database supplied by you.
 
@@ -18,7 +18,7 @@ Create an Atlas database user and database. Render's free outbound IPs may not b
 
 1. Push this repository to GitHub.
 2. In Render, choose **New → Blueprint** and select the repository's `render.yaml`.
-3. Use a unique service name if `sentinel-app` or `sentinel-fraud-ml` is already taken. If you change either name, update `PUBLIC_API_URL`, `FRONTEND_URL`, and `ML_SERVICE_URL` in the Blueprint before deploying.
+3. Use a unique service name if `sentinel-backend-28t1` or `sentinel-fraud-ml` is already taken. If you change either name, update `PUBLIC_API_URL`, `FRONTEND_URL`, and `ML_SERVICE_URL` in the Blueprint before deploying.
 4. Render will prompt for values marked `sync: false`. Generate independent random values for `JWT_SECRET` and `INGESTION_API_KEY`; use at least 32 random characters for the JWT secret.
 5. Generate one long random `ML_SERVICE_SECRET` and enter the **same value** for both services.
 6. Enter the rotated Atlas connection string for `MONGO_URI`. `GEMINI_API_KEY` is optional and is needed only for Gemini-backed chat.
@@ -38,9 +38,9 @@ Use separate generated values for `JWT_SECRET` and `INGESTION_API_KEY`; generate
 
 Use the Render dashboard's service URLs:
 
-- App: `https://sentinel-app.onrender.com`
-- Backend readiness: `https://sentinel-app.onrender.com/ready`
-- Backend liveness: `https://sentinel-app.onrender.com/live`
+- App: `https://sentinel-backend-28t1.onrender.com`
+- Backend readiness: `https://sentinel-backend-28t1.onrender.com/ready`
+- Backend liveness: `https://sentinel-backend-28t1.onrender.com/live`
 - ML readiness: `https://sentinel-fraud-ml.onrender.com/ready`
 
 Expected readiness responses are HTTP 200; the ML response must include `"model_loaded": true`, and backend readiness must include `"mongodb": true`.

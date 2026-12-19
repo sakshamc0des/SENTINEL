@@ -16,7 +16,7 @@ services:
         sync: false
 
   - type: web
-    name: sentinel-app
+    name: sentinel-backend-28t1
     runtime: node
     plan: free
     buildCommand: npm --prefix backend ci && npm --prefix Frontend ci && npm --prefix Frontend run build
@@ -28,9 +28,9 @@ services:
       - key: NODE_ENV
         value: production
       - key: PUBLIC_API_URL
-        value: https://sentinel-app.onrender.com
+        value: https://sentinel-backend-28t1.onrender.com
       - key: FRONTEND_URL
-        value: https://sentinel-app.onrender.com
+        value: https://sentinel-backend-28t1.onrender.com,https://sentinel-sandy-nine-27.vercel.app
       - key: ML_SERVICE_URL
         value: https://sentinel-fraud-ml.onrender.com
       - key: ML_SERVICE_SECRET
