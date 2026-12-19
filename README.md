@@ -154,20 +154,15 @@ python api.py
 
 ### Environment Variables
 
-Create a `.env` file in `backend/` (git-ignored, not committed) with at minimum:
-```
-PORT=4000
-MONGODB_URI=<your MongoDB Atlas connection string>
-ML_SERVICE_URL=http://localhost:8000
-```
+For local development, copy `.env.example` to `backend/.env` and set `MONGO_URI`, a 32+ character `JWT_SECRET`, `INGESTION_API_KEY`, and `ML_SERVICE_SECRET`. Keep real credentials out of Git. The same variables must be configured in the hosting provider's secret settings for deployment.
 
 ## Honest Limitations
 
-- This is a research/academic prototype, not a production banking system.
-- The ML model was trained on the Kaggle benchmark's anonymized `V1`–`V28` features; live simulated transactions use placeholder/zeroed ML features (only `Amount` is real), since the anonymized columns can't be reconstructed from real-world fields. This means the rule engine carries more of the real-time detection weight in the live demo, while the ML evaluation numbers are demonstrated separately via the Kaggle-shaped test set and Swagger UI.
+- This is a research/academic prototype and the free hosting plan is for demos/staging, not a production banking system.
+- The ML model uses anonymized Kaggle `V1`–`V28` PCA features. Generated demo events sample benchmark-shaped feature rows; these are not feature transformations validated for real payment traffic, and model probabilities are not calibrated for production use.
 - Threshold values (900 km/h, 3 standard deviations, the 0.7/0.3 blend weights) are reasoned starting points, explicitly flagged as tunable rather than scientifically optimized constants.
-- No authentication/authorization layer — out of scope for this phase.
-- A real deployment would require additional security hardening, regulatory compliance work, human review processes, and validation on real (not synthetic) live data.
+- Authentication, case authorization, and organization scoping are implemented, but enterprise tenant provisioning, key rotation workflows, and formal isolation testing still need further work.
+- A real deployment would require security review, regulatory compliance work, human review processes, model validation on representative data, monitoring, backups, and production-grade infrastructure.
 
 ## Future Scope
 
@@ -175,7 +170,7 @@ ML_SERVICE_URL=http://localhost:8000
 - Add SHAP or feature-importance-based explainability for the ML side (rules are already explainable; the ML probability currently is not).
 - Add an Investigation view — click a user to see their full transaction history and behavioral profile.
 - Tune rule weights and the ML/rule blend ratio empirically, using the same precision/recall methodology used for model selection.
-- Add authentication and role-based access for a real analyst workflow.
+- Expand the analyst workflow with organization invitations, recovery flows, and broader role-management controls.
 
 ## Quick Reference
 
@@ -184,6 +179,10 @@ ML_SERVICE_URL=http://localhost:8000
 - **Rule engine:** 4 rules, weighted 50/25/20/20, max score 115
 - **Final risk formula:** `0.7 × ML probability + 0.3 × normalized rule score`
 - **Stack:** React, Node/Express, MongoDB, Python, scikit-learn, FastAPI, Socket.IO
+
+## Free Demo Deployment
+
+The Render Blueprint and setup steps are documented in [DEPLOY_FREE.md](./DEPLOY_FREE.md). This free-tier configuration is for demos/staging only; it is not suitable for live financial decisions or production customer data.
 
 ## License
 

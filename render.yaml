@@ -1,0 +1,51 @@
+services:
+  - type: web
+    name: sentinel-ml
+    runtime: python
+    plan: free
+    rootDir: ml
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn api:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /ready
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.14.10
+      - key: MODEL_VERSION
+        value: v1-random-forest
+      - key: ML_SERVICE_SECRET
+        sync: false
+
+  - type: web
+    name: sentinel-app
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix backend ci && npm --prefix Frontend ci && npm --prefix Frontend run build
+    startCommand: npm --prefix backend start
+    healthCheckPath: /ready
+    envVars:
+      - key: NODE_VERSION
+        value: 24.24.0
+      - key: NODE_ENV
+        value: production
+      - key: PUBLIC_API_URL
+        value: https://sentinel-app.onrender.com
+      - key: FRONTEND_URL
+        value: https://sentinel-app.onrender.com
+      - key: ML_SERVICE_URL
+        value: https://sentinel-ml.onrender.com
+      - key: ML_SERVICE_SECRET
+        sync: false
+      - key: MONGO_URI
+        sync: false
+      - key: JWT_SECRET
+        sync: false
+      - key: INGESTION_API_KEY
+        sync: false
+      - key: INGESTION_ORGANIZATION
+        value: Sentinel Demo
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: ML_SERVICE_TIMEOUT_MS
+        value: 8000
+      - key: TRANSACTION_RETENTION_DAYS
+        value: 90

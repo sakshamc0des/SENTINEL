@@ -62,6 +62,7 @@ A theme pass added persistent light/dark modes for the landing page and dashboar
 - Fixed dark landing-page panels, comparison cells, model cards, and integration panels so they no longer retain mismatched pale backgrounds or hard blue accents.
 - Replaced the standalone “S” brand tiles with a shared violet Sentinel shield-and-monogram mark across the landing and console navigation.
 - Applied the dark theme consistently to workspace setup and sign-in dialogs, and refined phone-width dashboard header controls.
+- Added same-origin production API/socket URL defaults so the dashboard works when frontend and backend are served by one host.
 - Added viewport-triggered count-up animation to the Built for Risk Teams industry metrics.
 - Existing loading, error, and empty states remain, and API-backed views now distinguish unauthenticated and unavailable data better than the prior implementation.
 
@@ -135,6 +136,9 @@ A theme pass added persistent light/dark modes for the landing page and dashboar
 ### New files
 
 - `.env.example`: environment variable template.
+- `.node-version`: Node LTS selection for deployment.
+- `render.yaml`: two-service free Render Blueprint for the app and ML API.
+- `DEPLOY_FREE.md`: free demo deployment steps and limitations.
 - `backend/middleware/ingestion.js`: transaction producer authentication.
 - `backend/validation/transaction.js`: reusable Zod transaction schema.
 - `backend/models/Workspace.js`: persistent workspace configuration.
@@ -144,22 +148,26 @@ A theme pass added persistent light/dark modes for the landing page and dashboar
 - `ml/test/test_api.py`: ML API tests.
 - `Frontend/src/config.js`: frontend API/socket configuration and response normalization.
 - `Frontend/src/components/SentinelLogo.jsx`: shared shield-and-monogram brand asset.
+- `ml/fraud_model.pkl`: trained inference model required by the deployed ML service.
 - `IMPLEMENTATION_REPORT.md`: this report.
 
 ### Significant modified files
 
-- `backend/server.js`: CORS, health checks, OpenAPI, limiting, retention.
+- `backend/server.js`: CORS, health checks, OpenAPI, limiting, retention, and same-origin static frontend hosting.
 - `backend/routes/transactions.js`: validation, ingestion auth, pagination, date filters, organization isolation, ML/model metadata.
 - `backend/routes/cases.js`: organization checks and audit protection.
 - `backend/routes/ai.js`: organization-scoped queue context.
-- `backend/services/mlService.js`: environment URL and shared secret.
+- `backend/services/mlService.js`: environment URL, shared secret, and bounded request timeout.
 - `backend/models/Transaction.js`: organization/model/policy fields and indexes.
 - `backend/rules/rules.js`: centralized risk policy.
 - `backend/generator.js`: environment and ingestion key support.
 - `backend/socket.js`: origin allowlisting.
 - `ml/api.py`: authentication and input/output validation.
 - `ml/train_model.py`: model metric export.
-- `ml/requirements.txt`: ML test dependencies.
+- `ml/requirements.txt` and `requirements.txt`: pinned ML inference/test dependencies for model compatibility.
+- `.gitignore`: explicit inclusion of the ML inference model while continuing to exclude local secrets.
+- `README.md`: free demo deployment pointer.
+- `Frontend/src/config.js`: production same-origin API/socket fallback.
 - `Frontend/src/App.jsx`: lazy loading and hash persistence.
 - `Frontend/src/components/Sidebar.jsx` and landing page components: shared Sentinel brand mark.
 - `Frontend/src/index.css`: cohesive black/violet dark mode, dark dialogs, and responsive dashboard header controls.
@@ -174,11 +182,13 @@ A theme pass added persistent light/dark modes for the landing page and dashboar
 - `INGESTION_API_KEY`
 - `ML_SERVICE_URL`
 - `ML_SERVICE_SECRET`
+- `ML_SERVICE_TIMEOUT_MS`
+- `INGESTION_ORGANIZATION`
 - `FRONTEND_URL` as a comma-separated allowlist
 - `PUBLIC_API_URL`
 - `GEMINI_API_KEY` if AI chat is enabled
 - `GEMINI_API_URL` and `GEMINI_MODEL`
-- `VITE_API_URL` and `VITE_SOCKET_URL`
+- `VITE_API_URL` and `VITE_SOCKET_URL` only when overriding same-origin production defaults
 - `TRANSACTION_RETENTION_DAYS`
 - `MODEL_VERSION`
 - `MANUAL_REVIEW_THRESHOLD`
@@ -204,14 +214,7 @@ npm start
 
 ### Frontend
 
-```sh
-cd Frontend
-npm install
-npm run build
-npm run preview
-```
-
-Deploy `Frontend/dist` to a static host with HTTPS and configure `VITE_API_URL` and `VITE_SOCKET_URL` at build time.
+The production frontend build is served by Express from the same origin. Use the root-level `render.yaml` Blueprint and follow [DEPLOY_FREE.md](./DEPLOY_FREE.md). Local builds remain available with `cd Frontend && npm ci && npm run build`.
 
 ### ML service
 
@@ -223,6 +226,8 @@ ML_SERVICE_SECRET=<secret> MODEL_VERSION=v1-random-forest python -m uvicorn api:
 
 Restrict network access so only the Node backend can reach `/predict`.
 
+The free Render Blueprint deploys the ML service publicly because Render's free plan does not provide free private services. The prediction endpoint still requires the shared secret; use synthetic/demo data only.
+
 ## J. Remaining Issues
 
 - Full frontend component tests and Playwright E2E tests should be committed using a compatible test dependency setup.
@@ -230,6 +235,8 @@ Restrict network access so only the Node backend can reach `/predict`.
 - Formal two-organization isolation tests and MongoDB integration test database automation remain.
 - Protected-attribute fairness testing and a formal model drift dashboard remain blocked by lack of governed production data.
 - Production secrets, HTTPS cookie policy, secret rotation, WAF/API gateway, monitoring, and alerting require infrastructure configuration.
+- Render deployment still requires the user to connect the pushed GitHub repository, enter rotated Atlas credentials and generated secrets, and confirm the generated service hostnames; hosting was not initiated from this workspace.
+- The free Render Blueprint uses public ML hosting with shared-secret protection, not private networking. This is demo/staging only.
 - The live environment still contains demo/synthetic data and must not be treated as a production fraud label source.
 - Production UI/mobile review remains manual and should be performed at representative viewport widths.
 
@@ -256,6 +263,9 @@ Restrict network access so only the Node backend can reach `/predict`.
 | Lazy loading/build optimization | COMPLETED |
 | Backend unit tests | COMPLETED |
 | ML API tests | COMPLETED |
+| Same-origin static app deployment path | COMPLETED |
+| Render free demo Blueprint and setup guide | COMPLETED |
+| Free-tier deployment verified on Render | NOT COMPLETED |
 | Frontend component tests | PARTIALLY COMPLETED |
 | E2E automation | PARTIALLY COMPLETED |
 | Organization isolation automated tests | PARTIALLY COMPLETED |

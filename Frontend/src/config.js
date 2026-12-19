@@ -1,4 +1,5 @@
-export const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:4000').replace(/\/$/, '')
+const localApiUrl = import.meta.env.DEV ? 'http://localhost:4000' : window.location.origin
+export const API_BASE = (import.meta.env.VITE_API_URL || localApiUrl).replace(/\/$/, '')
 export const SOCKET_URL = (import.meta.env.VITE_SOCKET_URL || API_BASE).replace(/\/$/, '')
 
 export function periodDays() {

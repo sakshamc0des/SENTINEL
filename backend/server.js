@@ -7,6 +7,8 @@ import cookieParser from 'cookie-parser'
 import { rateLimit } from 'express-rate-limit'
 import { createServer } from 'http'
 import path from 'node:path'
+import { existsSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
 
 import transactionRoutes from './routes/transactions.js'
 import authRoutes from './routes/auth.js'
@@ -38,13 +40,24 @@ function openApiDocument() {
 
 const app = express()
 const PORT = Number(process.env.PORT || 4000)
+const frontendDist = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../Frontend/dist')
+const frontendIndex = path.join(frontendDist, 'index.html')
 
 if (!process.env.MONGO_URI) throw new Error('MONGO_URI is required')
 if (!process.env.JWT_SECRET || process.env.JWT_SECRET.length < 32) throw new Error('JWT_SECRET must be at least 32 characters')
 
 const allowedOrigins = (process.env.FRONTEND_URL || 'http://localhost:5173').split(',').map((origin) => origin.trim())
 app.set('trust proxy', 1)
-app.use(helmet())
+const contentSecurityPolicy = helmet.contentSecurityPolicy.getDefaultDirectives()
+app.use(helmet({
+  contentSecurityPolicy: {
+    directives: {
+      ...contentSecurityPolicy,
+      'style-src': [...contentSecurityPolicy['style-src'], 'https://fonts.googleapis.com'],
+      'font-src': [...contentSecurityPolicy['font-src'], 'https://fonts.gstatic.com'],
+    },
+  },
+}))
 app.use(cors({
   origin(origin, callback) {
     if (!origin || allowedOrigins.includes(origin)) return callback(null, true)
@@ -61,6 +74,7 @@ app.use('/api', apiLimiter)
 app.use('/transactions', ingestionLimiter)
 
 app.get('/', (req, res) => {
+  if (existsSync(frontendIndex)) return res.sendFile(frontendIndex)
   res.send('Fraud detection API is running.')
 })
 
@@ -78,6 +92,15 @@ app.use('/auth', authRoutes)
 app.use('/cases', caseRoutes)
 app.use('/ai', aiRoutes)
 app.use('/workspaces', workspaceRoutes)
+
+if (existsSync(frontendIndex)) {
+  app.use(express.static(frontendDist))
+  app.get(/.*/, (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD') return next()
+    if (/^\/(transactions|auth|cases|ai|workspaces|health|ready|live|openapi\.json)(\/|$)/.test(req.path)) return next()
+    res.sendFile(frontendIndex)
+  })
+}
 
 app.use(errorHandler)
 

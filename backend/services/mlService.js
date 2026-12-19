@@ -8,6 +8,7 @@ async function getMlProbability(transactionFeatures) {
         'x-ml-secret': process.env.ML_SERVICE_SECRET || '',
       },
       body: JSON.stringify(transactionFeatures),
+      signal: AbortSignal.timeout(Number(process.env.ML_SERVICE_TIMEOUT_MS || 8000)),
     })
 
     if (!response.ok) {

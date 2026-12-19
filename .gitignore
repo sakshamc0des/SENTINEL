@@ -20,6 +20,7 @@ ml/.ipynb_checkpoints/
 *.pkl
 *.h5
 *.joblib
+!ml/fraud_model.pkl
 ml/venv/
 ml/env/
 
