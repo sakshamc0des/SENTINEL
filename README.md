@@ -107,6 +107,10 @@ This weighting favors the more rigorously validated ML model while still giving 
 - Transaction history is capped at the newest 200 records per organization; older transaction documents are removed on ingestion and when the backend starts. Audit logs are retained independently. The Overview's amount-at-risk total is calculated from flagged transactions among those latest 200 records.
 - Socket.IO pushes update the chart and Live Feed; Overview summary values refresh every 15 seconds.
 
+## Vercel frontend deployment
+
+The Vercel frontend uses same-origin API and Socket.IO URLs so authentication cookies are not blocked as third-party cookies. `Frontend/vercel.json` proxies backend routes to `https://sentinel-backend-28t1.onrender.com`; update that upstream if the Render backend URL changes. In production, `VITE_API_URL` and `VITE_SOCKET_URL` are intentionally ignored. Local development can still set them to connect to a local or alternate backend.
+
 ## Dashboard Modules
 
 - **Overview** — recent transaction totals (up to 200 retained records), flagged and blocked counts, amount at risk for the latest 200 records, and a live, rolling 10-minute volume/risk chart.

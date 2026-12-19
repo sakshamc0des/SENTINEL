@@ -1,0 +1,20 @@
+{
+  "rewrites": [
+    { "source": "/auth", "destination": "https://sentinel-backend-28t1.onrender.com/auth" },
+    { "source": "/auth/:path*", "destination": "https://sentinel-backend-28t1.onrender.com/auth/:path*" },
+    { "source": "/transactions", "destination": "https://sentinel-backend-28t1.onrender.com/transactions" },
+    { "source": "/transactions/:path*", "destination": "https://sentinel-backend-28t1.onrender.com/transactions/:path*" },
+    { "source": "/cases", "destination": "https://sentinel-backend-28t1.onrender.com/cases" },
+    { "source": "/cases/:path*", "destination": "https://sentinel-backend-28t1.onrender.com/cases/:path*" },
+    { "source": "/ai", "destination": "https://sentinel-backend-28t1.onrender.com/ai" },
+    { "source": "/ai/:path*", "destination": "https://sentinel-backend-28t1.onrender.com/ai/:path*" },
+    { "source": "/workspaces", "destination": "https://sentinel-backend-28t1.onrender.com/workspaces" },
+    { "source": "/workspaces/:path*", "destination": "https://sentinel-backend-28t1.onrender.com/workspaces/:path*" },
+    { "source": "/socket.io", "destination": "https://sentinel-backend-28t1.onrender.com/socket.io" },
+    { "source": "/socket.io/:path*", "destination": "https://sentinel-backend-28t1.onrender.com/socket.io/:path*" },
+    { "source": "/health", "destination": "https://sentinel-backend-28t1.onrender.com/health" },
+    { "source": "/ready", "destination": "https://sentinel-backend-28t1.onrender.com/ready" },
+    { "source": "/live", "destination": "https://sentinel-backend-28t1.onrender.com/live" },
+    { "source": "/openapi.json", "destination": "https://sentinel-backend-28t1.onrender.com/openapi.json" }
+  ]
+}
